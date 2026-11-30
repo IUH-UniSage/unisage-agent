@@ -1,0 +1,447 @@
+name: pipeline
+
+# One workflow for CI and CD (spec: unisage-infra changes/30-11-2026-DeployK3sLocal/pipeline-spec.md).
+#   PR + push main: lint, unit-test, security-scan, build-image -> ci (the only required check)
+#   push main only: ci -> deploy (unisage-infra repository_dispatch, waits for it) -> smoke-test
+#   notify (Slack): PR only when ci is red; main always.
+# The image is built once here and pushed to GHCR; the deploy uses that exact image.
+# Fork PRs get no secrets: they build without pushing, never deploy and never notify.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# One run per PR (or ref): a new push to the same PR cancels the run still going.
+# Pushes to main are never cancelled, so every merged commit gets its own result.
+concurrency:
+  group: pipeline-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  SVC: agent
+  IMAGE: ghcr.io/iuh-unisage/unisage-agent
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # uv reads the interpreter version from .python-version (3.12).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Ruff lint
+        run: uv run --no-sync ruff check app tests
+
+      - name: Ruff format
+        run: uv run --no-sync ruff format --check app tests
+
+  # Informational until the last error is resolved: not a required check and not in ci's needs.
+  mypy:
+    name: mypy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      # Same scope as `task code:type-strict`.
+      - name: Mypy (strict)
+        run: uv run --no-sync mypy app/
+
+  unit-test:
+    name: unit-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # tests/core/budget, tests/graph/test_streaming_budget_wiring.py and the budget/outbox
+    # worker tests run Lua scripts against a real Redis at localhost:6379 (they flush db 0,
+    # so this throwaway service is the only Redis they may point at).
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      # Same selection as `task test`: pyproject's addopts deselect the `integration`
+      # suite (needs the docker-compose.integration.yml stack) and skip reranker/.
+      - name: Tests
+        run: uv run --no-sync python -m pytest --junitxml=test-reports/junit.xml
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-report
+          path: test-reports/
+          retention-days: 7
+
+  # Dependency lockfiles in the repo (uv.lock, reranker/uv.lock, evals/judge/requirements.txt).
+  security-scan:
+    name: security-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Trivy HIGH (report only)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Trivy CRITICAL (blocking)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+
+  build-image:
+    name: build-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Push on main and on PRs from this repo; a fork PR has no write token, so it only builds.
+      - name: Image tags
+        id: tags
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            tags="$IMAGE:pr-$PR_NUMBER"
+            if [ "$HEAD_REPO" = "$REPO" ]; then push=true; else push=false; fi
+          else
+            tags="$IMAGE:${GITHUB_SHA::7},$IMAGE:main"
+            push=true
+          fi
+          {
+            echo "tags=$tags"
+            echo "push=$push"
+            echo "first=${tags%%,*}"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        if: steps.tags.outputs.push == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The runtime image is ~1 GB: reuse layers through the GitHub Actions cache.
+      - name: Build (and push) runtime image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          push: ${{ steps.tags.outputs.push == 'true' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/IUH-UniSage/unisage-agent
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=agent-runtime
+          cache-to: type=gha,scope=agent-runtime,mode=max
+
+      - name: Trivy image scan (report only)
+        if: steps.tags.outputs.push == 'true'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.tags.outputs.first }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+  # Required status check: keep the job id and name `ci`.
+  ci:
+    name: ci
+    if: always()
+    needs: [lint, unit-test, security-scan, build-image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All required jobs passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
+          if [ -n "$failed" ]; then
+            echo "::error::Not successful: $failed"
+            exit 1
+          fi
+
+  deploy:
+    name: deploy
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: deploy-agent
+      cancel-in-progress: false
+    outputs:
+      old_tag: ${{ steps.old.outputs.old_tag }}
+      start_ts: ${{ steps.old.outputs.start_ts }}
+      infra_run_url: ${{ steps.wait.outputs.infra_run_url }}
+      infra_conclusion: ${{ steps.wait.outputs.infra_conclusion }}
+    env:
+      TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+      INFRA_API: https://api.github.com/repos/IUH-UniSage/unisage-infra
+      REQUEST_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Read running tag
+        id: old
+        run: |
+          echo "start_ts=$(date +%s)" >> "$GITHUB_OUTPUT"
+          if [ -z "$TOKEN" ]; then
+            echo "::error::INFRA_DISPATCH_TOKEN is not set; cannot deploy"
+            exit 1
+          fi
+          kust=$(curl -fsS -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github.raw" \
+            "$INFRA_API/contents/k8s/apps/kustomization.yaml")
+          old_tag=$(printf '%s\n' "$kust" | grep -E "name: *unisage/${SVC}[ ,}]" \
+            | sed -nE 's/.*newTag: *"?([^",} ]+)"?.*/\1/p' | head -n1 || true)
+          echo "Running tag: ${old_tag:-unknown}"
+          echo "old_tag=$old_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch deploy to unisage-infra
+        run: |
+          jq -nc --arg svc "$SVC" --arg sha "$GITHUB_SHA" --arg rid "$REQUEST_ID" \
+            '{event_type:"deploy",client_payload:{svc:$svc,sha:$sha,request_id:$rid}}' \
+            | curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+                "$INFRA_API/dispatches" --data @-
+          echo "Dispatched deploy $SVC $REQUEST_ID"
+
+      - name: Wait for the infra deploy run
+        id: wait
+        run: |
+          gh_api() { curl -fsS -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          title="deploy $SVC $REQUEST_ID"
+
+          run_id=""
+          for _ in $(seq 24); do  # up to 2 minutes
+            run_id=$(gh_api "$INFRA_API/actions/runs?event=repository_dispatch&per_page=30" \
+              | jq -r --arg t "$title" '[.workflow_runs[] | select(.display_title == $t)][0].id // empty' || true)
+            [ -n "$run_id" ] && break
+            sleep 5
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::No unisage-infra run titled '$title' after 2 minutes"
+            exit 1
+          fi
+
+          run_url="https://github.com/IUH-UniSage/unisage-infra/actions/runs/$run_id"
+          echo "infra_run_url=$run_url" >> "$GITHUB_OUTPUT"
+          echo "Infra deploy run: $run_url" >> "$GITHUB_STEP_SUMMARY"
+          echo "Waiting for $run_url"
+
+          conclusion=""
+          for _ in $(seq 120); do  # up to 30 minutes
+            run=$(gh_api "$INFRA_API/actions/runs/$run_id") || { sleep 15; continue; }
+            if [ "$(echo "$run" | jq -r .status)" = "completed" ]; then
+              conclusion=$(echo "$run" | jq -r .conclusion)
+              break
+            fi
+            sleep 15
+          done
+          echo "infra_conclusion=$conclusion" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$conclusion" ]; then
+            echo "::error::Infra deploy run still not completed after 30 minutes: $run_url"
+            exit 1
+          fi
+          if [ "$conclusion" != "success" ]; then
+            echo "Infra deploy concluded **$conclusion**; the infra workflow rolled back on its own." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Infra deploy concluded '$conclusion' (infra rolled back automatically): $run_url"
+            exit 1
+          fi
+          echo "Infra deploy succeeded." >> "$GITHUB_STEP_SUMMARY"
+
+  smoke-test:
+    name: smoke-test
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      end_ts: ${{ steps.smoke.outputs.end_ts }}
+    env:
+      BASE: https://unisage.bhub.id.vn
+    steps:
+      - name: Smoke test the public domain
+        id: smoke
+        run: |
+          body=$(mktemp)
+          code() { curl -sS -o "$body" -w '%{http_code}' --max-time 15 "$@" || true; }
+
+          check() {
+            ok=true
+            c=$(code "$BASE/")
+            if [ "$c" = 200 ] && grep -q '<div id="root">' "$body"; then echo "  web /: $c ok"; else echo "  web /: $c FAIL"; ok=false; fi
+
+            c=$(code "$BASE/api/v1/master/documents/public")
+            if [ "$c" = 200 ]; then echo "  documents/public: $c ok"; else echo "  documents/public: $c FAIL"; ok=false; fi
+
+            c=$(code -X POST -H 'Content-Type: application/json' \
+              --data '{"code":"smoke-test","password":"x"}' "$BASE/api/v1/master/auth/login")
+            if [ "${c:0:1}" = 4 ]; then echo "  auth/login: $c ok"; else echo "  auth/login: $c FAIL (want 4xx)"; ok=false; fi
+
+            c=$(code "$BASE/api/v1/ai/health/live")
+            if [ "$c" = 401 ]; then echo "  ai/health/live: $c ok"; else echo "  ai/health/live: $c FAIL (want 401)"; ok=false; fi
+
+            $ok
+          }
+
+          for attempt in $(seq 6); do
+            echo "Attempt $attempt"
+            if check; then
+              echo "end_ts=$(date +%s)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            [ "$attempt" -lt 6 ] && sleep 10
+          done
+          echo "end_ts=$(date +%s)" >> "$GITHUB_OUTPUT"
+          echo "::error::Smoke test failed after 6 attempts"
+          exit 1
+
+  notify:
+    name: notify
+    needs: [lint, unit-test, security-scan, build-image, ci, deploy, smoke-test]
+    # !cancelled() rather than always(): a PR run superseded by a newer push is not an alert.
+    # Fork PRs have no secrets, so they are skipped outright.
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         needs.ci.result != 'success')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Slack
+        env:
+          WEBHOOK: ${{ secrets.SLACK_DEPLOY_WEBHOOK_URL }}
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          OLD_TAG: ${{ needs.deploy.outputs.old_tag }}
+          START_TS: ${{ needs.deploy.outputs.start_ts }}
+          END_TS: ${{ needs.smoke-test.outputs.end_ts }}
+          INFRA_RUN_URL: ${{ needs.deploy.outputs.infra_run_url }}
+          INFRA_CONCLUSION: ${{ needs.deploy.outputs.infra_conclusion }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "SLACK_DEPLOY_WEBHOOK_URL not set; skipping"
+            exit 0
+          fi
+          result() { echo "$NEEDS" | jq -r --arg j "$1" '.[$j].result'; }
+          sha7=${GITHUB_SHA::7}
+
+          if [ "$EVENT" = "pull_request" ]; then
+            red=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.key != "ci" and .key != "deploy" and .key != "smoke-test")
+              | select(.value.result != "success") | .key] | join(", ")')
+            text=":x: [$SVC] CI lỗi ở ${red:-ci} — PR #$PR_NUMBER $PR_TITLE ($ACTOR)"$'\n'"$RUN_URL"
+          else
+            first_red=""
+            for j in lint unit-test security-scan build-image ci deploy smoke-test; do
+              if [ "$(result "$j")" != "success" ]; then first_red=$j; break; fi
+            done
+            old=${OLD_TAG:-?}
+            subject=${COMMIT_MSG%%$'\n'*}
+
+            if [ -z "$first_red" ]; then
+              secs=$(( ${END_TS:-$(date +%s)} - ${START_TS:-$(date +%s)} ))
+              head="[$SVC] $old → $sha7: Deploy xong ($((secs / 60)) phút $((secs % 60)) giây)."
+            else
+              head=":x: [$SVC] $old → $sha7: lỗi ở bước $first_red"
+              if [ "$first_red" = "deploy" ]; then
+                if [ -n "$INFRA_CONCLUSION" ] && [ "$INFRA_CONCLUSION" != "success" ]; then
+                  head="$head, đã rollback về $old"
+                else
+                  head="$head, không có kết quả từ workflow infra (vẫn chạy $old?) — kiểm tra ngay"
+                fi
+              elif [ "$first_red" = "smoke-test" ]; then
+                head="$head, smoke test sau deploy lỗi, KHÔNG tự rollback — kiểm tra ngay"
+              fi
+            fi
+
+            text="$head"$'\n'"Commit: $subject"$'\n'"Người bấm: $ACTOR"
+            if [ -n "$OLD_TAG" ] && [ "$OLD_TAG" != "$sha7" ]; then
+              text="$text"$'\n'"So sánh: https://github.com/IUH-UniSage/unisage-$SVC/compare/$OLD_TAG...$sha7"
+            fi
+            text="$text"$'\n'"$RUN_URL"
+            if [ -n "$first_red" ] && [ -n "$INFRA_RUN_URL" ]; then
+              text="$text"$'\n'"Infra: $INFRA_RUN_URL"
+            fi
+          fi
+
+          printf '%s\n' "$text"
+          jq -nc --arg t "$text" '{text:$t}' \
+            | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$WEBHOOK" >/dev/null
