@@ -13,7 +13,11 @@ from redis import asyncio as redis_asyncio
 from app.core.budget.tracker import BudgetTracker
 from app.core.config import settings
 from app.core.errors.provider_errors import EmbeddingBudgetRejectedError, EmbeddingProviderError
-from app.core.llm.http_client import ProviderConnectionInfo, build_provider_http_client_sync
+from app.core.llm.http_client import (
+    ProviderConnectionInfo,
+    as_openai_sync_http_client,
+    build_provider_http_client_sync,
+)
 from app.core.registry.embedding_identity import ensure_embedding_identity
 from app.core.registry.model_registry import (
     CredentialConfig,
@@ -39,8 +43,10 @@ def _build_client(credential: CredentialConfig) -> OpenAI:
     return OpenAI(
         api_key=credential.api_key,
         base_url=credential.api_base_url or None,
-        http_client=build_provider_http_client_sync(
-            ProviderConnectionInfo(api_base_url=credential.api_base_url or "")
+        http_client=as_openai_sync_http_client(
+            build_provider_http_client_sync(
+                ProviderConnectionInfo(api_base_url=credential.api_base_url or "")
+            )
         ),
     )
 

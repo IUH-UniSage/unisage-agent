@@ -19,8 +19,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from qdrant_client import QdrantClient
 
@@ -81,7 +82,7 @@ def reset_verified_cache_for_tests() -> None:
     _verified.clear()
 
 
-def _run_async(coro):
+def _run_async[T](coro: Coroutine[Any, Any, T]) -> T:
     """Runs `coro` to completion from this deliberately-sync module (both
     `embed_chunks`/Celery and `OpenAIEmbedder.embed()`/the sync chunking
     pipeline call into this file synchronously).

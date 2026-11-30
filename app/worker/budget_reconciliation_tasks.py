@@ -19,6 +19,7 @@ import asyncio
 import logging
 import time
 from pathlib import Path
+from typing import cast
 
 import redis
 
@@ -59,7 +60,11 @@ def release_expired_reservations_once(
 
     try:
         script = (_LUA_DIR / "release_expired_reservations.lua").read_text()
-        released = conn.eval(script, 0, str(int(time.time())), _EXPIRY_ZSET_KEY, str(max_batch))
+        # The sync client returns the script's reply as is: here the released request ids.
+        released = cast(
+            list[bytes],
+            conn.eval(script, 0, str(int(time.time())), _EXPIRY_ZSET_KEY, str(max_batch)),
+        )
         if released:
             logger.info(
                 "release_expired_reservations: released %d abandoned reservation(s)",
@@ -77,7 +82,10 @@ def release_expired_reservations_once(
 def _pending_and_committed(
     conn: redis.Redis, *, committed_key: str, check_script: str
 ) -> tuple[int, int]:
-    pending, committed = conn.eval(check_script, 3, OUTBOX_KEY, PROCESSING_KEY, committed_key)
+    # The script replies with {pending, committed}.
+    pending, committed = cast(
+        list[int], conn.eval(check_script, 3, OUTBOX_KEY, PROCESSING_KEY, committed_key)
+    )
     return int(pending), int(committed)
 
 

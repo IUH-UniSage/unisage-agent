@@ -40,10 +40,11 @@ def test_results_of_one_arithmetic_step_or_a_sum_are_accepted() -> None:
     assert ungrounded_numbers(answer, [CREDITS, FEE], question="15 tín chỉ") == []
     sources = ["HK1 20, HK2 25, HK3 21, HK4 22, HK5 21; tổng 140"]
     # A total whose terms the answer lists is derivable; a bare total is not (the reader
-    # cannot verify it either), and neither is a remainder built on it.
+    # cannot verify it either), and neither is a remainder built on it. The remainder is
+    # written with a typographic minus sign (U+2212), as a model may write it.
     assert (
         ungrounded_numbers(
-            "Đã học 20 + 25 + 21 + 22 + 21 = 109 tín chỉ, còn 140 − 109 = 31.", sources
+            "Đã học 20 + 25 + 21 + 22 + 21 = 109 tín chỉ, còn 140 \u2212 109 = 31.", sources
         )
         == []
     )
@@ -98,7 +99,8 @@ def test_day_and_hour_spans_between_dates_and_times_in_the_sources_are_grounded(
         "Chứng chỉ có thời hạn 02 năm, cấp ngày 20/05/2024, nộp ngày 10/06/2026; "
         "hỗ trợ từ 06h30 đến 19h40; giá 250.000đ giảm 60.000đ."
     ]
-    # 730 = 2 x 365; 21 = 10/06/2026 - (20/05/2024 + 2 năm); 13 = 19h40 - 06h30; 190.000 = 250.000 - 60.000
+    # 730 = 2 x 365; 21 = 10/06/2026 - (20/05/2024 + 2 năm); 13 = 19h40 - 06h30;
+    # 190.000 = 250.000 - 60.000
     answer = "Thời hạn 2 năm = 730 ngày, quá hạn 21 ngày; mỗi ngày 13 giờ 10 phút; trả 190.000đ."
 
     assert ungrounded_numbers(answer, sources) == []

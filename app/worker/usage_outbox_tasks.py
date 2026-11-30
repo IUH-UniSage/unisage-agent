@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Any
+from typing import Any, Protocol, cast
 
 import redis
 
@@ -37,7 +37,27 @@ LOCK_TTL_SECONDS = 60
 DEFAULT_MAX_ITEMS_PER_RUN = 500
 
 
-def _try_acquire_lock(conn: redis.Redis) -> bool:
+class _OutboxRedis(Protocol):
+    """The sync `redis.Redis` commands this module calls, typed as the sync client
+    behaves. redis-py annotates one command set for both its sync and asyncio clients
+    (`Awaitable[T] | T`) and types LREM's value as `str`, although it takes the raw
+    bytes LMOVE hands back."""
+
+    def set(self, name: str, value: str, *, nx: bool, ex: int) -> bool | None: ...
+    def rpoplpush(self, src: str, dst: str) -> bytes | None: ...
+    def lmove(self, first_list: str, second_list: str, src: str, dest: str) -> bytes | None: ...
+    def lrem(self, name: str, count: int, value: bytes) -> int: ...
+    def lpush(self, name: str, *values: bytes) -> int: ...
+    def rpush(self, name: str, *values: bytes) -> int: ...
+    def llen(self, name: str) -> int: ...
+    def close(self) -> None: ...
+
+
+def _sync_commands(conn: redis.Redis) -> _OutboxRedis:
+    return cast(_OutboxRedis, conn)
+
+
+def _try_acquire_lock(conn: _OutboxRedis) -> bool:
     try:
         return bool(conn.set(LOCK_KEY, "1", nx=True, ex=LOCK_TTL_SECONDS))
     except Exception:
@@ -47,7 +67,7 @@ def _try_acquire_lock(conn: redis.Redis) -> bool:
         return False
 
 
-def _reclaim_stuck_items(conn: redis.Redis) -> None:
+def _reclaim_stuck_items(conn: _OutboxRedis) -> None:
     """Moves everything left in `usage:outbox:processing` (a worker died mid-send
     on a prior run) back onto the main outbox, before this run claims anything new."""
 
@@ -69,10 +89,10 @@ def drain_usage_outbox_once(
 
     owns_connection = redis_client is None
     if redis_client is not None:
-        conn = redis_client
+        conn = _sync_commands(redis_client)
     else:
         try:
-            conn = redis.Redis.from_url(settings.REDIS_URL)
+            conn = _sync_commands(redis.Redis.from_url(settings.REDIS_URL))
         except Exception:
             logger.warning(
                 "usage_outbox drain: Redis unavailable, skipping this run", exc_info=True
@@ -144,7 +164,7 @@ def outbox_health() -> dict[str, int]:
     this function is the piece that endpoint will call)."""
 
     try:
-        conn: redis.Redis = redis.Redis.from_url(settings.REDIS_URL)
+        conn = _sync_commands(redis.Redis.from_url(settings.REDIS_URL))
     except Exception:
         logger.warning("usage_outbox health: Redis unavailable", exc_info=True)
         return {"pending": 0, "dead": 0}

@@ -12,6 +12,11 @@ class EmbeddingProvider(Protocol):
     compatible) or `GoogleEmbedder` (Gemini's native embedContent API), picked by
     `build_embedder()` below from the ACTIVE EMBEDDING credential's `provider`."""
 
+    @property
+    def identity_key(self) -> str | None:
+        """The `embedding_identity_key` of the resolved credential; `None` until resolved."""
+        ...
+
     def warm_up(self) -> None: ...
 
     def embed(self, texts: list[str]) -> list[list[float]]: ...

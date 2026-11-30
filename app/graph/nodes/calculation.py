@@ -313,11 +313,11 @@ def parse_extraction(
         else:
             return _none_extraction(params, data)
     if formula_id == "arithmetic":
-        raw = data.get("arithmetic")
-        items = raw if isinstance(raw, list) else [raw]
+        raw_arithmetic = data.get("arithmetic")
+        items = raw_arithmetic if isinstance(raw_arithmetic, list) else [raw_arithmetic]
         requests = [parse_request(item) for item in items[:ARITHMETIC_MAX]]
         if not requests or any(request is None for request in requests):
-            logger.warning("calculation.arithmetic_unreadable %r", raw)
+            logger.warning("calculation.arithmetic_unreadable %r", raw_arithmetic)
             return _none_extraction(params, data)
         first, *rest = [request for request in requests if request is not None]
         return Extraction("arithmetic", {}, None, arithmetic=first, more_arithmetic=tuple(rest))
@@ -634,18 +634,6 @@ def _documents(chunks: Sequence[RetrievedChunk]) -> str:
         + f")\n{chunk.content}"
         for index, chunk in enumerate(chunks, start=1)
     )
-
-
-def _whole_number(value: object) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, str) and _AMOUNT.fullmatch(value.strip()):
-        return int(re.sub(r"\D", "", value))
-    return None
 
 
 def _in_range(spec: ParamSpec, number: int) -> bool:

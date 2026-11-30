@@ -10,6 +10,8 @@ candidate credential's `Model` the same way.
 
 from __future__ import annotations
 
+from typing import Any, Protocol
+
 import httpx
 from pydantic_ai.models import Model
 from pydantic_ai.models.google import GoogleModel
@@ -89,7 +91,21 @@ class BaseUrlZaiProvider(ZaiProvider):
         return self._configured_base_url or super().base_url
 
 
-_PROVIDER_MAP: dict[str, tuple[type[Model], type[Provider]]] = {
+class _ModelClass(Protocol):
+    """How `build_model()` constructs every mapped model class."""
+
+    def __call__(self, model_name: str, *, provider: Provider[Any]) -> Model: ...
+
+
+class _ProviderClass(Protocol):
+    """How `build_model()` constructs every mapped provider class."""
+
+    def __call__(
+        self, *, base_url: str | None, api_key: str, http_client: httpx.AsyncClient
+    ) -> Provider[Any]: ...
+
+
+_PROVIDER_MAP: dict[str, tuple[_ModelClass, _ProviderClass]] = {
     "openai": (OpenAIChatModel, OpenAIProvider),
     "google": (GoogleModel, GoogleProvider),
     "zai": (ZaiModel, BaseUrlZaiProvider),
@@ -133,6 +149,8 @@ def build_model(credential: CredentialConfig) -> Model:
         ProviderConnectionInfo(api_base_url=credential.api_base_url or "")
     )
 
+    model_cls: _ModelClass
+    provider_cls: _ProviderClass
     if credential.source_type == _SELF_HOSTED_SOURCE_TYPE:
         model_cls, provider_cls = OpenAIChatModel, OpenAIProvider
     else:

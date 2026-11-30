@@ -22,6 +22,7 @@ NO ancestors and a `hierarchy_uncertain` warning, and never disturbs the rows
 around it: no guess is better than a wrong breadcrumb.
 """
 
+import itertools
 import re
 import statistics
 from dataclasses import dataclass, field, replace
@@ -174,7 +175,7 @@ def _detect_layout(
             and index not in row.inherited_cells
             and row.cells[index].strip()
         ]
-        repeats = sum(1 for before, after in zip(own, own[1:]) if before == after)
+        repeats = sum(1 for before, after in itertools.pairwise(own) if before == after)
         if own[1:] and repeats / len(own[1:]) > scoring.ordinal_column_max_repeat_share:
             continue
         if matches / len(cells) >= scoring.ordinal_column_min_share:

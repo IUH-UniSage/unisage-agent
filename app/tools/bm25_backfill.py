@@ -83,9 +83,8 @@ def main() -> int:
         print(f"Copied back {back} of {total} point(s); the full copy is still in {temp}.")
         return 1
     client.delete_collection(temp)
-    print(
-        f"Done: {name} rebuilt with {BM25_VECTOR}, {total} point(s), {time.perf_counter() - started:.1f}s."
-    )
+    elapsed = time.perf_counter() - started
+    print(f"Done: {name} rebuilt with {BM25_VECTOR}, {total} point(s), {elapsed:.1f}s.")
     return 0
 
 

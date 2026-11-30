@@ -214,12 +214,14 @@ class UsageRecorder:
             # status except PRICED - cost_calculator's FREE result carries a
             # real Decimal("0") (a true statement about the dollar amount), but
             # the wire payload must null it out for anything that isn't PRICED.
-            cost_usd = _decimal_str(result.cost_usd) if cost_status == COST_STATUS_PRICED else None
+            # (cost_calculator sets cost_usd on every PRICED result.)
+            priced_usd = result.cost_usd if cost_status == COST_STATUS_PRICED else None
+            cost_usd = _decimal_str(priced_usd) if priced_usd is not None else None
             # Budget commits PRICED cost when known, else the estimate (UNPRICED),
             # else nothing (FREE) - same rule Java's period-totals query uses.
             committed_usd = (
-                result.cost_usd
-                if cost_status == COST_STATUS_PRICED
+                priced_usd
+                if priced_usd is not None
                 else (estimated_cost_usd if cost_status == COST_STATUS_UNPRICED else Decimal("0"))
             )
         else:

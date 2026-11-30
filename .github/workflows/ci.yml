@@ -1,0 +1,112 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One run per PR (or ref): a new push to the same PR cancels the run still going.
+# Pushes to main are never cancelled, so every merged commit gets its own result.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  # Required status check: keep the job id and name `ci`.
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # tests/core/budget, tests/graph/test_streaming_budget_wiring.py and the budget/outbox
+    # worker tests run Lua scripts against a real Redis at localhost:6379 (they flush db 0,
+    # so this throwaway service is the only Redis they may point at).
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # uv reads the interpreter version from .python-version (3.12).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Ruff lint
+        run: uv run --no-sync ruff check app tests
+
+      - name: Ruff format
+        run: uv run --no-sync ruff format --check app tests
+
+      # Same selection as `task test`: pyproject's addopts deselect the `integration`
+      # suite (needs the docker-compose.integration.yml stack) and skip reranker/.
+      - name: Tests
+        run: uv run --no-sync python -m pytest
+
+      - name: Build runtime image
+        run: docker build --target runtime -t unisage-agent:ci .
+
+  # Informational until the last error is resolved (see the PR): not a required check.
+  mypy:
+    name: mypy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      # Same scope as `task code:type-strict`.
+      - name: Mypy (strict)
+        run: uv run --no-sync mypy app/
+
+  notify:
+    needs: ci
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Slack alert
+        env:
+          WEBHOOK: ${{ secrets.SLACK_DEPLOY_WEBHOOK_URL }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.head_ref || github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$WEBHOOK" ] || { echo "SLACK_DEPLOY_WEBHOOK_URL not set; skipping"; exit 0; }
+          jq -n --arg t ":x: *CI failed* in \`${REPO#*/}\` on \`$REF\` ($EVENT) by $ACTOR · <$RUN_URL|run>${PR_URL:+ · <$PR_URL|PR>}" '{text:$t}' \
+            | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$WEBHOOK" >/dev/null
