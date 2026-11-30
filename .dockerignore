@@ -10,3 +10,12 @@ htmlcov
 coverage.xml
 storage
 _to_delete
+# Secrets never enter the build context (no stage copies them; this keeps it that way)
+.env
+.env.*
+**/.env
+**/.env.*
+reranker/.venv
+**/node_modules
+runs
+benchmark_results
