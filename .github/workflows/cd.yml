@@ -30,3 +30,13 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/IUH-UniSage/unisage-infra/dispatches \
             -d "$payload"
+
+      - name: Slack alert on failure
+        if: failure()
+        env:
+          WEBHOOK: ${{ secrets.SLACK_DEPLOY_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$WEBHOOK" ] || { echo "SLACK_DEPLOY_WEBHOOK_URL not set; skipping"; exit 0; }
+          jq -n --arg t ":x: *Deploy trigger failed* for \`agent\` (<$RUN_URL|run>)" '{text:$t}' \
+            | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$WEBHOOK" >/dev/null
