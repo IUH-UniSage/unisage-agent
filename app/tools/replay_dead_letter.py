@@ -17,7 +17,8 @@ from __future__ import annotations
 import redis
 
 from app.core.config import settings
-from app.worker.usage_outbox_tasks import DEAD_KEY, OUTBOX_KEY
+from app.core.usage.usage_outbox import OUTBOX_KEY
+from app.worker.usage_outbox_tasks import DEAD_KEY
 
 
 def replay_dead_letter() -> int:

@@ -11,12 +11,16 @@ from __future__ import annotations
 
 import ssl
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
 
 import certifi
 import httpcore
 import httpx
 
 from app.core.security.ssrf_guard import PinnedNetworkBackend, PinnedNetworkBackendSync
+
+if TYPE_CHECKING:
+    import httpx2
 
 
 class ProviderRedirectRejectedError(Exception):
@@ -113,3 +117,16 @@ def build_provider_http_client_sync(credential: ProviderConnectionInfo) -> httpx
         timeout=httpx.Timeout(30.0, connect=10.0),
         event_hooks={"response": [_reject_redirects_sync]},
     )
+
+
+def as_openai_sync_http_client(client: httpx.Client) -> httpx2.Client:
+    """`client` typed for the sync `openai.OpenAI(http_client=...)` - converts nothing.
+
+    The openai SDK annotates `http_client` as `httpx2.Client` but also takes a plain
+    `httpx.Client` at runtime (`openai._base_client` accepts both, see
+    `is_legacy_httpx_sync_client`). The SSRF-pinned client above is plain httpx, built on
+    httpcore's `PinnedNetworkBackendSync`; an httpx2 client would need an httpcore2 pinned
+    backend that does not exist yet (see `app/core/llm/provider_models.py`).
+    """
+
+    return cast("httpx2.Client", client)

@@ -253,16 +253,18 @@ async def stream_agent_text(
     failover_router = router if router is not None else get_default_router()
     attempt_index = 0
 
-    # Same all-or-nothing precondition `has_failover_wiring` uses below - a bare
-    # test-double model with no credential/agent_factory/purpose/snapshot_version
-    # must never touch `model_router` (and therefore the registry) at all, budget
-    # included, so this stays a strict opt-in exactly like failover already is.
-    has_budget_wiring = budget is not None and not (
-        purpose is None or credential is None or agent_factory is None or snapshot_version is None
-    )
-
     while True:
-        if has_budget_wiring:
+        # Same all-or-nothing precondition the failover wiring uses below - a bare
+        # test-double model with no credential/agent_factory/purpose/snapshot_version
+        # must never touch `model_router` (and therefore the registry) at all, budget
+        # included, so this stays a strict opt-in exactly like failover already is.
+        if (
+            budget is not None
+            and purpose is not None
+            and credential is not None
+            and agent_factory is not None
+            and snapshot_version is not None
+        ):
             budget_seq = budget.reserve_seq()
             selected = await select_credential_with_budget(
                 purpose,
@@ -277,7 +279,7 @@ async def stream_agent_text(
                 denied_credential = active_credential
                 active_credential = selected
                 active_model = build_model(active_credential)
-                active_agent = agent_factory(active_model) if agent_factory else active_agent
+                active_agent = agent_factory(active_model)
                 _trace_model_switch(
                     active_agent, active_credential, denied_credential, "PROVIDER_BUDGET_DENIED"
                 )
@@ -345,29 +347,27 @@ async def stream_agent_text(
                 await budget.tracker.release_provider(
                     request_id=budget.request_id, seq=budget_seq, actual_usd=committed_usd
                 )
-            has_failover_wiring = not (
+            if (
                 purpose is None
                 or active_credential is None
                 or agent_factory is None
                 or snapshot_version is None
-            )
+            ):
+                # No failover wiring supplied - preserve the immediate-propagation
+                # behavior from before this failover machinery existed.
+                raise
             if streamed_any:
                 # Past the point of no return for this call - some of the
                 # current model's output already reached the client via
                 # `token_sink`, so no retry can happen without mixing two
                 # models' text into one response. The credential still gets
-                # marked/alerted (if wiring was supplied) so the *next*
-                # request picks a different one instead of hitting the same
-                # failing credential again - only the retry-this-call part is
-                # skipped, not the failure bookkeeping.
-                if has_failover_wiring:
-                    await failover_router.record_failure(
-                        active_credential, exc, snapshot_version=snapshot_version, purpose=purpose
-                    )
-                raise
-            if not has_failover_wiring:
-                # No failover wiring supplied - preserve the immediate-propagation
-                # behavior from before this failover machinery existed.
+                # marked/alerted so the *next* request picks a different one
+                # instead of hitting the same failing credential again - only
+                # the retry-this-call part is skipped, not the failure
+                # bookkeeping.
+                await failover_router.record_failure(
+                    active_credential, exc, snapshot_version=snapshot_version, purpose=purpose
+                )
                 raise
             await failover_router.record_failure(
                 active_credential, exc, snapshot_version=snapshot_version, purpose=purpose
@@ -424,16 +424,18 @@ async def run_agent_text_with_failover(
     failover_router = router if router is not None else get_default_router()
     attempt_index = 0
 
-    # Same all-or-nothing precondition `has_failover_wiring` uses below - a bare
-    # test-double model with no credential/agent_factory/purpose/snapshot_version
-    # must never touch `model_router` (and therefore the registry) at all, budget
-    # included, so this stays a strict opt-in exactly like failover already is.
-    has_budget_wiring = budget is not None and not (
-        purpose is None or credential is None or agent_factory is None or snapshot_version is None
-    )
-
     while True:
-        if has_budget_wiring:
+        # Same all-or-nothing precondition the failover wiring uses below - a bare
+        # test-double model with no credential/agent_factory/purpose/snapshot_version
+        # must never touch `model_router` (and therefore the registry) at all, budget
+        # included, so this stays a strict opt-in exactly like failover already is.
+        if (
+            budget is not None
+            and purpose is not None
+            and credential is not None
+            and agent_factory is not None
+            and snapshot_version is not None
+        ):
             budget_seq = budget.reserve_seq()
             selected = await select_credential_with_budget(
                 purpose,
@@ -448,7 +450,7 @@ async def run_agent_text_with_failover(
                 denied_credential = active_credential
                 active_credential = selected
                 active_model = build_model(active_credential)
-                active_agent = agent_factory(active_model) if agent_factory else active_agent
+                active_agent = agent_factory(active_model)
                 _trace_model_switch(
                     active_agent, active_credential, denied_credential, "PROVIDER_BUDGET_DENIED"
                 )

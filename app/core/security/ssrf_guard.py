@@ -11,6 +11,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -110,7 +111,9 @@ def validate_syntax(url: str) -> str:
     return a_label_host
 
 
-def _unwrap_ipv4_mapped(addr: ipaddress.IPv6Address | ipaddress.IPv4Address):
+def _unwrap_ipv4_mapped(
+    addr: ipaddress.IPv6Address | ipaddress.IPv4Address,
+) -> ipaddress.IPv6Address | ipaddress.IPv4Address:
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
         return addr.ipv4_mapped
     return addr
@@ -127,7 +130,8 @@ def resolve_all(host: str, port: int) -> list[str]:
     infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
     seen: list[str] = []
     for _family, _, _, _, sockaddr in infos:
-        ip = sockaddr[0]
+        # AF_INET/AF_INET6 sockaddrs start with the address string.
+        ip = str(sockaddr[0])
         if ip not in seen:
             seen.append(ip)
     return seen
@@ -176,7 +180,7 @@ class PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
         port: int,
         timeout: float | None = None,  # noqa: ASYNC109 - httpcore's AsyncNetworkBackend API
         local_address: str | None = None,
-        socket_options=None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.AsyncNetworkStream:
         # getaddrinfo is blocking — never call it directly on the event loop thread.
         verified_ip = await anyio.to_thread.run_sync(validate_resolved, host, port, self.allowlist)
@@ -188,7 +192,12 @@ class PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
             socket_options=socket_options,
         )
 
-    async def connect_unix_socket(self, path, timeout=None, socket_options=None):  # noqa: ASYNC109
+    async def connect_unix_socket(
+        self,
+        path: str,
+        timeout: float | None = None,  # noqa: ASYNC109 - httpcore's AsyncNetworkBackend API
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.AsyncNetworkStream:
         raise NotImplementedError("Unix sockets are never used for provider calls")
 
 
@@ -212,7 +221,7 @@ class PinnedNetworkBackendSync(httpcore.NetworkBackend):
         port: int,
         timeout: float | None = None,
         local_address: str | None = None,
-        socket_options=None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.NetworkStream:
         verified_ip = validate_resolved(host, port, self.allowlist)
         return self._delegate.connect_tcp(
@@ -223,5 +232,10 @@ class PinnedNetworkBackendSync(httpcore.NetworkBackend):
             socket_options=socket_options,
         )
 
-    def connect_unix_socket(self, path, timeout=None, socket_options=None):
+    def connect_unix_socket(
+        self,
+        path: str,
+        timeout: float | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.NetworkStream:
         raise NotImplementedError("Unix sockets are never used for provider calls")

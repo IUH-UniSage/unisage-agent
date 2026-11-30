@@ -66,7 +66,7 @@ def calculate_actual(
 def estimate(
     *,
     provider: str | None,
-    model_name: str,
+    model_name: str | None,
     source_type: str,
     input_tokens: int,
     max_output_tokens: int,
@@ -82,7 +82,7 @@ def estimate(
     return _cost(price, input_tokens, max_output_tokens, cached_tokens=0)
 
 
-def _lookup(provider: str | None, model_name: str) -> ModelPrice | None:
+def _lookup(provider: str | None, model_name: str | None) -> ModelPrice | None:
     snapshot = get_current_pricing_snapshot()
     return snapshot.lookup(provider, model_name) if snapshot is not None else None
 

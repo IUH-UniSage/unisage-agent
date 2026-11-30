@@ -30,7 +30,11 @@ from app.core.config import settings
 from app.core.errors.llm_error_classifier import ErrorType, classify_llm_error
 from app.core.errors.llm_failure import admin_failure_message
 from app.core.llm.embedding_probe import EmbeddingFingerprint, measure_fingerprint
-from app.core.llm.http_client import ProviderConnectionInfo, build_provider_http_client_sync
+from app.core.llm.http_client import (
+    ProviderConnectionInfo,
+    as_openai_sync_http_client,
+    build_provider_http_client_sync,
+)
 from app.core.llm.provider_models import build_model
 from app.core.llm.thinking import resolve_thinking
 from app.core.observability.alerting import alert_credential_failure
@@ -160,8 +164,10 @@ def _measure_embedding_fingerprint_openai_sync(
         api_key=credential.api_key,
         base_url=credential.api_base_url or None,
         timeout=_PROVIDER_CALL_TIMEOUT_SECONDS,
-        http_client=build_provider_http_client_sync(
-            ProviderConnectionInfo(api_base_url=credential.api_base_url or "")
+        http_client=as_openai_sync_http_client(
+            build_provider_http_client_sync(
+                ProviderConnectionInfo(api_base_url=credential.api_base_url or "")
+            )
         ),
     )
     model_name = credential.model_name or ""

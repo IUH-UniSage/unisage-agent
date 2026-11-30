@@ -213,7 +213,7 @@ def _unchanged_chunk_indexes(
     document_id: str,
     chunks: list[dict[str, Any]],
     *,
-    identity_key: str,
+    identity_key: str | None,
     department_id: str,
     access_level: int,
     is_public: bool,
@@ -534,7 +534,9 @@ async def _report_embedding_provider_failure(exc: EmbeddingProviderError) -> Non
         error_type = ErrorType.PERMANENT
     else:
         cause = exc.__cause__
-        error_type = classify_llm_error(cause) if cause is not None else ErrorType.TRANSIENT
+        error_type = (
+            classify_llm_error(cause) if isinstance(cause, Exception) else ErrorType.TRANSIENT
+        )
 
     reason = safe_error_message(exc, credential.api_key)
     # Embedding never auto-fails-over, so this job ends FAILED regardless of whether the

@@ -2,6 +2,7 @@ import asyncio
 import logging
 import time
 import uuid
+from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -387,7 +388,7 @@ class GoogleEmbedder:
         return await request_embeddings_async(client, model, texts)
 
 
-def _run_sync(coro: Any) -> Any:
+def _run_sync[T](coro: Coroutine[Any, Any, T]) -> T:
     """Bridges an async call from a sync call site - see `OpenAIEmbedder.embed()`'s identical
     "already inside a running loop" handling (Chat retrieval calls `embed()` from inside the
     server's event loop, where `asyncio.run()` is not allowed)."""

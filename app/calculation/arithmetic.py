@@ -608,7 +608,7 @@ def arithmetic_results(
         ),
         steps=tuple(step for result in single for step in result.steps),
         outputs=tuple(output for result in single for output in result.outputs),
-        summary="; ".join(result.summary for result in single),
+        summary="; ".join(result.summary for result in single if result.summary),
         values={
             f"ket_qua_{index}": evaluation.value
             for index, (_, evaluation) in enumerate(pairs, start=1)

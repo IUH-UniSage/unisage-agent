@@ -164,7 +164,7 @@ def _model_level_key(scope: str) -> str:
 
 
 def _model_cooldown_seconds(level: int) -> float:
-    return min(_MODEL_COOLDOWN_BASE_SECONDS * 2**level, _MODEL_COOLDOWN_MAX_SECONDS)
+    return min(_MODEL_COOLDOWN_BASE_SECONDS * 2.0**level, _MODEL_COOLDOWN_MAX_SECONDS)
 
 
 class _InMemoryCircuitState:
@@ -284,7 +284,9 @@ class ModelRouter:
         self._in_memory = _InMemoryCircuitState()
 
     def _new_redis_connection(self) -> _RedisLike:
-        return redis_asyncio.Redis.from_url(settings.REDIS_URL)
+        # `Redis.from_url` is untyped; the asyncio client provides the `_RedisLike` subset.
+        connection: _RedisLike = redis_asyncio.Redis.from_url(settings.REDIS_URL)
+        return connection
 
     async def _is_blocked(self, key: str) -> bool:
         """Best-effort Redis check; falls back to this process's in-memory state on any
@@ -639,7 +641,7 @@ async def select_credential_with_budget(
         result = await budget_tracker.acquire_provider(
             request_id=request_id,
             seq=seq,
-            provider=initial_credential.provider,
+            provider=initial_credential.provider or "",
             estimate_usd=estimate_usd,
         )
         if result == "OK":
@@ -656,7 +658,10 @@ async def select_credential_with_budget(
             raise
 
         result = await budget_tracker.acquire_provider(
-            request_id=request_id, seq=seq, provider=credential.provider, estimate_usd=estimate_usd
+            request_id=request_id,
+            seq=seq,
+            provider=credential.provider or "",
+            estimate_usd=estimate_usd,
         )
         if result == "OK":
             return credential

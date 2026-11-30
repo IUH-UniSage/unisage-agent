@@ -355,7 +355,8 @@ def fee_summary(chunks: Sequence[RetrievedChunk], lookup: FeeLookup) -> str:
         "nói rõ khóa tuyển sinh và khối của dòng. Khối suy từ ngành theo quy ước chung "
         "(văn bản không liệt kê ngành theo khối): nêu ngắn rằng ngành đó thuộc khối này."
     )
-    if lookup.missing_intake and not lines:
+    # missing_intake is only set for an asked intake.
+    if lookup.missing_intake and lookup.intake is not None and not lines:
         return (
             head + f"\n- Biểu học phí không có dòng của khóa tuyển sinh năm học {lookup.intake}-"
             f'{lookup.intake + 1} (hay dòng gộp "trở về trước" chứa khóa này) cho hệ được hỏi: '

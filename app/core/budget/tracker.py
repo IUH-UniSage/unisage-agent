@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import redis.asyncio as redis_asyncio
 
@@ -41,6 +41,10 @@ class RequestBudgetRejectedError(Exception):
 # Fail-open on any Redis/script error - see module docstring.
 _RESERVE_FAIL_OPEN: ReserveResult = "OK"
 _ACQUIRE_FAIL_OPEN: AcquireResult = "OK"
+
+
+def _script_reply(result: bytes | str) -> str:
+    return result.decode() if isinstance(result, bytes) else result
 
 
 def to_micro_usd(amount: Decimal) -> int:
@@ -132,7 +136,8 @@ class BudgetTracker:
 
         try:
             result = await self._reserve_request(keys=keys, args=argv)
-            return result.decode() if isinstance(result, bytes) else result
+            # reserve_request.lua replies with one of the ReserveResult strings.
+            return cast(ReserveResult, _script_reply(result))
         except Exception:
             logger.warning(
                 "BudgetTracker.reserve_request failed for requestId=%s - fail-open (allow)",
@@ -180,7 +185,8 @@ class BudgetTracker:
 
         try:
             result = await self._acquire_provider(keys=keys, args=argv)
-            return result.decode() if isinstance(result, bytes) else result
+            # acquire_provider.lua replies with one of the AcquireResult strings.
+            return cast(AcquireResult, _script_reply(result))
         except Exception:
             logger.warning(
                 "BudgetTracker.acquire_provider failed for requestId=%s seq=%s - fail-open (allow)",

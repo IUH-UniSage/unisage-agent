@@ -44,7 +44,11 @@ from app.core.llm.embedding_probe import (
     measure_fingerprint,
     unflatten_fingerprint,
 )
-from app.core.llm.http_client import ProviderConnectionInfo, build_provider_http_client_sync
+from app.core.llm.http_client import (
+    ProviderConnectionInfo,
+    as_openai_sync_http_client,
+    build_provider_http_client_sync,
+)
 from app.core.observability.logging_config import configure_logging
 from app.integrations.backend_java_client import BackendJavaClient, BackendJavaHTTPError
 from app.rag.vectorstore import qdrant_store
@@ -130,8 +134,8 @@ def main(argv: list[str] | None = None) -> int:
     openai_client = OpenAI(
         api_key=args.api_key,
         base_url=args.api_base_url,
-        http_client=build_provider_http_client_sync(
-            ProviderConnectionInfo(api_base_url=args.api_base_url)
+        http_client=as_openai_sync_http_client(
+            build_provider_http_client_sync(ProviderConnectionInfo(api_base_url=args.api_base_url))
         ),
     )
 
