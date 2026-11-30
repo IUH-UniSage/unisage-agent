@@ -13,11 +13,11 @@ from qdrant_client.http.exceptions import UnexpectedResponse
 from app.core.config import settings
 from app.core.registry.model_registry import active_collection, get_current_snapshot
 from app.rag.retrieval.lexical import BM25_VECTOR, rrf_merge
+from app.schemas.security import AcademicSecurityContext
 
 # Payload key set on a hit only BM25 returned (`search_chunks_batch`); carried into
 # `RetrievedChunk.metadata` so a floor can exempt it instead of trusting its stand-in score.
 LEXICAL_ONLY_FLAG = "lexical_only"
-from app.schemas.security import AcademicSecurityContext
 
 logger = logging.getLogger(__name__)
 
