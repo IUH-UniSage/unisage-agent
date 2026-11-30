@@ -39,6 +39,20 @@ def test_settings_load_overrides_from_env(monkeypatch: pytest.MonkeyPatch) -> No
     assert fresh.CHAT_RERANK_SCORE_THRESHOLD == 0.5
 
 
+def test_chat_stream_heartbeat_defaults_to_15s_and_zero_disables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("CHAT_STREAM_HEARTBEAT_SECONDS", raising=False)
+    assert Settings(_env_file=None).CHAT_STREAM_HEARTBEAT_SECONDS == 15.0  # type: ignore[call-arg]
+
+    monkeypatch.setenv("CHAT_STREAM_HEARTBEAT_SECONDS", "0")
+    assert Settings(_env_file=None).CHAT_STREAM_HEARTBEAT_SECONDS == 0  # type: ignore[call-arg]
+
+    monkeypatch.setenv("CHAT_STREAM_HEARTBEAT_SECONDS", "-1")
+    with pytest.raises(ValueError):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
 # ── APP_ENV=production safety checks ────────────────────────────────────
 
 

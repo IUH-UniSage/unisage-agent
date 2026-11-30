@@ -59,6 +59,11 @@ Mỗi câu hỏi của panel phải có đúng một answer: không thiếu, kh�
 
 Response của lệnh huỷ chỉ có `clarification_closed` rồi `done`, không có token nào.
 
+Heartbeat: stream im lặng quá `CHAT_STREAM_HEARTBEAT_SECONDS` (mặc định 15 s, `0` = tắt) thì server gửi
+một comment SSE `: ping\n\n` - không có `event:` hay `data:`, client phải bỏ qua mọi dòng bắt đầu bằng
+`:` (đúng chuẩn SSE). Comment có thể xen ở bất kỳ đâu trước `done`, nhưng không bao giờ đổi thứ tự hay
+nội dung các event ở bảng trên. Lý do: Cloudflare cắt response không gửi byte nào trong ~100 s (HTTP 524).
+
 `stage` của event `status` (`app/graph/progress.py`), theo node đang chạy:
 
 | `stage` | Node | Gợi ý hiển thị |

@@ -16,6 +16,7 @@ disconnect):
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -241,6 +242,53 @@ async def _sse_token_generator(queue: "asyncio.Queue[QueueItem]") -> AsyncGenera
             payload = {"panel_id": item.panel_id, "status": item.status}
             yield f"event: clarification_closed\ndata: {json.dumps(payload)}\n\n"
     yield "event: done\ndata: {}\n\n"
+
+
+SSE_HEARTBEAT = ": ping\n\n"
+
+
+async def with_heartbeat(
+    stream: AsyncGenerator[str, None], interval_seconds: float
+) -> AsyncGenerator[str, None]:
+    """`stream` unchanged, plus an SSE comment (`SSE_HEARTBEAT`) whenever it has
+    yielded nothing for `interval_seconds` - so a proxy that drops an idle response
+    (Cloudflare: ~100 s, HTTP 524) keeps it open while the turn is still working.
+    `interval_seconds <= 0` returns `stream` as-is.
+
+    The pending `__anext__` runs as its own task and is waited on, never cancelled,
+    when the interval elapses: cancelling it would throw into `stream` and end it.
+    Closing this generator (client disconnect) cancels that task and closes `stream`.
+    """
+
+    if interval_seconds <= 0:
+        async for chunk in stream:
+            yield chunk
+        return
+
+    async def _next() -> str:
+        return await anext(stream)
+
+    pending: asyncio.Task[str] | None = None
+    try:
+        while True:
+            if pending is None:
+                pending = asyncio.create_task(_next())
+            done, _ = await asyncio.wait({pending}, timeout=interval_seconds)
+            if not done:
+                yield SSE_HEARTBEAT
+                continue
+            task, pending = pending, None
+            try:
+                chunk = task.result()
+            except StopAsyncIteration:
+                return
+            yield chunk
+    finally:
+        if pending is not None:
+            pending.cancel()
+            with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                await pending
+        await stream.aclose()
 
 
 def _log_suspected_prompt_injection(message: str, *, role: str, conversation_id: str) -> None:
