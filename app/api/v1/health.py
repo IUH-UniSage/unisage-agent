@@ -7,6 +7,7 @@ from typing import Any
 
 import redis
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from qdrant_client import QdrantClient
 from sqlalchemy import text
 
@@ -69,6 +70,46 @@ def _check_qdrant_sync() -> dict[str, Any]:
         return {"status": "down", "error": str(e)}
 
 
+async def _bounded(coro: Awaitable[dict[str, Any]]) -> dict[str, Any]:
+    try:
+        return await asyncio.wait_for(coro, timeout=_CHECK_TIMEOUT_SECONDS + 1)
+    except TimeoutError:
+        return {"status": "down", "error": "timed out"}
+
+
+async def _check_dependencies() -> dict[str, dict[str, Any]]:
+    """Postgres, Redis and Qdrant, checked concurrently, each bounded by its own timeout."""
+
+    database_check, redis_check, qdrant_check = await asyncio.gather(
+        _bounded(_check_database()),
+        _bounded(asyncio.to_thread(_check_redis_sync)),
+        _bounded(asyncio.to_thread(_check_qdrant_sync)),
+    )
+    return {"database": database_check, "qdrant": qdrant_check, "redis": redis_check}
+
+
+@router.get("/health/live")
+async def liveness() -> dict[str, str]:
+    """Kubernetes liveness probe: 200 while the process can answer at all. Checks no
+    dependency on purpose - a dead Redis or Qdrant must not get every pod restarted."""
+
+    return {"status": "alive"}
+
+
+@router.get("/health/ready", responses={503: {"description": "A dependency is unreachable"}})
+async def readiness() -> JSONResponse:
+    """Kubernetes readiness probe: 200 when Postgres, Redis and Qdrant all answer (the same
+    checks as `/health`), else 503 with each component's status so the pod stops getting
+    traffic it cannot serve. Ignores the usage outbox: a dead letter does not stop Chat."""
+
+    components = await _check_dependencies()
+    ready = all(c["status"] == "up" for c in components.values())
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content={"status": "ready" if ready else "not_ready", "components": components},
+    )
+
+
 @router.get("/health", response_model=ApiResponse[dict[str, Any]])
 async def health_check() -> ApiResponse[dict[str, Any]]:
     """Aggregate liveness of this service AND everything it actually depends on to answer a
@@ -84,23 +125,9 @@ async def health_check() -> ApiResponse[dict[str, Any]]:
     `status` to "unhealthy" instead of hanging or failing this endpoint outright.
     """
 
-    async def _bounded(coro: Awaitable[dict[str, Any]]) -> dict[str, Any]:
-        try:
-            return await asyncio.wait_for(coro, timeout=_CHECK_TIMEOUT_SECONDS + 1)
-        except TimeoutError:
-            return {"status": "down", "error": "timed out"}
-
-    database_check, redis_check, qdrant_check, usage_outbox = await asyncio.gather(
-        _bounded(_check_database()),
-        _bounded(asyncio.to_thread(_check_redis_sync)),
-        _bounded(asyncio.to_thread(_check_qdrant_sync)),
-        asyncio.to_thread(outbox_health),
+    components, usage_outbox = await asyncio.gather(
+        _check_dependencies(), asyncio.to_thread(outbox_health)
     )
-    components = {
-        "database": database_check,
-        "qdrant": qdrant_check,
-        "redis": redis_check,
-    }
     if not all(c["status"] == "up" for c in components.values()):
         overall = "unhealthy"
     elif usage_outbox["dead"] > 0:
