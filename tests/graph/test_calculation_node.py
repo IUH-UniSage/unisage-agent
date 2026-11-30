@@ -9,7 +9,7 @@ import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from app.calculation.formulas import calculate, param_spec
+from app.calculation.formulas import TUITION_SOURCE, calculate, param_spec
 from app.core.config import settings
 from app.core.observability.graph_trace import GraphTrace
 from app.core.usage.usage_recorder import UsageRecorder
@@ -1180,9 +1180,10 @@ async def test_document_lookups_are_filtered_like_the_advisory_flow(
         _usage_recorder(),
     )
 
-    # The confirmed fee row (intake, faculty group, training type) narrows the search.
+    # The confirmed fee row (intake, faculty group, training type) narrows the search, and
+    # the search names the fee decision the formula reads (`Formula.source`).
     row = " ".join(_TUITION_ROW.values())
-    assert retrieval.queries == [f"{_FEE_LOOKUP} {row} {query}"]
+    assert retrieval.queries == [f"{_FEE_LOOKUP} {row} {query} {TUITION_SOURCE}"]
     assert query in rerank_prompts[0] and "Lịch thi" not in rerank_prompts[0]
     _classifier, _extractor, value_prompt = classification
     assert "850.000 đồng/tín chỉ" in value_prompt and "mục: Đại học chính quy" in value_prompt
