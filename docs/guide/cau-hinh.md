@@ -172,6 +172,7 @@ service, môi trường, bind address, khoá bí mật cấp tiến trình) → 
 |---|---|---|
 | `CHAT_CLAIMED_TURN_DEADLINE_SECONDS` | `150` | Hạn chót cứng cho mọi việc của một lượt gửi câu trả lời panel sau khi claim (start_turn → graph → finalize); quá hạn thì bị cancel, không ghi thêm gì |
 | `CHAT_CLARIFICATION_LEASE_SECONDS` | `210` | Thời hạn giữ panel ở trạng thái `PROCESSING`; phải ≥ deadline + 60 s, nếu không agent từ chối khởi động |
+| `CHAT_STREAM_HEARTBEAT_SECONDS` | `15` | Stream SSE của `POST /chat/stream` im lặng (không ghi byte nào) quá bấy nhiêu giây thì gửi một dòng comment SSE `: ping` (`contracts/chat-sse.md` §2). Cloudflare cắt response không có byte nào trong ~100 s (HTTP 524), mà một lượt có thể im lâu vậy (token đầu chậm, web search); 15 s thấp xa ngưỡng đó và mọi proxy khác. `0` = tắt heartbeat |
 | `CHAT_RETRIEVAL_MAX_CHUNKS` | `16` | Số chunk ứng viên lấy từ Qdrant mỗi lượt cho rerank chấm. Nhiều câu hỏi con thì mỗi câu được `ceil(N/số câu)` |
 | `CHAT_CONTEXT_MAX_CHUNKS` | `8` | Số chunk tối đa đưa vào prompt sinh câu trả lời, sau ngưỡng + LLM rerank (kể cả khi LLM rerank lỗi và giữ kết quả theo điểm). Tách riêng để tăng recall mà prompt không phình |
 | `CHAT_RERANK_SCORE_THRESHOLD` | `0.70` | Ngưỡng lọc ở PostRetrievalRerankNode. **Đang áp lên điểm cosine của `text-embedding-3-small`**, không phải điểm cross-encoder như thiết kế gốc (chưa có cross-encoder) — xem rủi ro ở `docs/specs/known-gaps.md` |

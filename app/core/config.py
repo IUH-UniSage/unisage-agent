@@ -180,6 +180,11 @@ class Settings(BaseSettings):
     # abandoned. Must exceed the deadline by CLARIFICATION_LEASE_MARGIN_SECONDS so a claimed
     # turn is always dead before its lease can be taken over.
     CHAT_CLARIFICATION_LEASE_SECONDS: float = Field(default=210.0, gt=0)
+    # An SSE comment (`: ping`) is sent when the chat stream has written nothing for this
+    # long. Cloudflare drops a proxied response that sends no byte for ~100 s (HTTP 524), and
+    # a turn can sit silent that long (slow first token, web search); 15 s stays far under
+    # that and under any other proxy's idle timeout. 0 = no heartbeat.
+    CHAT_STREAM_HEARTBEAT_SECONDS: float = Field(default=15.0, ge=0)
     # Thinking for the short auxiliary calls (classification, query transformation, LLM
     # rerank). False = the model's lowest level.
     CHAT_AUX_THINKING: bool | Literal["minimal", "low", "medium", "high"] = False

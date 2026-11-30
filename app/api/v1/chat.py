@@ -10,6 +10,7 @@ from app.api.deps import (
     get_graph_models,
     get_session_factory,
 )
+from app.core.config import settings
 from app.core.security.security import verify_internal_secret
 from app.database.session import get_db_session
 from app.graph.nodes.security_context import parse_security_headers
@@ -17,7 +18,7 @@ from app.graph.streaming_state import GraphModels
 from app.integrations.backend_java_client import BackendJavaClient
 from app.schemas.chat import ChatStreamRequest
 from app.schemas.security import AcademicSecurityContext
-from app.services.chat_stream_service import ChatCaller, ChatStreamService
+from app.services.chat_stream_service import ChatCaller, ChatStreamService, with_heartbeat
 
 router = APIRouter(tags=["Chat"], dependencies=[Depends(verify_internal_secret)])
 
@@ -97,4 +98,7 @@ async def chat_stream_endpoint(
         guest_session_token=_resolve_guest_session_token(http_request),
     )
     stream = await service.open_stream(request, caller, body_size=len(await http_request.body()))
-    return StreamingResponse(stream, media_type="text/event-stream")
+    return StreamingResponse(
+        with_heartbeat(stream, settings.CHAT_STREAM_HEARTBEAT_SECONDS),
+        media_type="text/event-stream",
+    )
