@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors.llm_failure import FailureReason
 from app.core.errors.provider_errors import EmbeddingProviderError
+from app.core.observability.logging_config import TraceIdFilter
 from app.core.registry.errors import NoAvailableCredentialError
 from app.core.registry.model_registry import ModelRegistryError
 from app.core.usage.usage_recorder import UsageRecorder
@@ -177,6 +179,88 @@ async def test_run_and_persist_patches_error_on_graph_exception(
     assert error_item.code == LLM_STREAM_INTERRUPTED
     assert error_item.retryable is True
     assert isinstance(await queue.get(), DoneItem)
+
+
+@pytest.mark.asyncio
+async def test_run_and_persist_logs_traces_and_references_the_http_request_id(
+    mock_sync_llm_model: Callable[[str], FunctionModel],
+    mock_streaming_llm_model: Callable[[Sequence[str]], FunctionModel],
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The gateway's `X-Request-ID` is the turn's trace id (log lines, staff trace, error
+    reference, header on Java calls); the usage/budget request id stays the turn's own."""
+
+    async def _boom(*_args: object, **_kwargs: object) -> None:
+        logging.getLogger("app.graph.streaming_session").info("inside the graph")
+        raise RuntimeError("LLM provider exploded")
+
+    monkeypatch.setattr("app.graph.streaming_session.run_graph", _boom)
+
+    patched: dict[str, Any] = {}
+    request_ids: set[str | None] = set()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        request_ids.add(request.headers.get("x-request-id"))
+        if request.url.path.endswith(_TRACE_PATH):
+            patched["trace"] = json.loads(request.read())
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json={"id": "msg-2", "status": "ERROR"})
+
+    class _Records(logging.Handler):
+        def __init__(self) -> None:
+            super().__init__()
+            self.records: list[logging.LogRecord] = []
+            self.addFilter(TraceIdFilter())
+
+        def emit(self, record: logging.LogRecord) -> None:
+            self.records.append(record)
+
+    records = _Records()
+    session_logger = logging.getLogger("app.graph.streaming_session")
+    session_logger.addHandler(records)
+    caplog.set_level(logging.INFO, logger="app.graph.streaming_session")
+
+    class _SessionCtx:
+        async def __aenter__(self) -> AsyncSession:
+            return db_session
+
+        async def __aexit__(self, *exc: object) -> None:
+            return None
+
+    usage_recorder = UsageRecorder(request_id="test-request", purpose="CHAT")
+    queue: asyncio.Queue[QueueItem] = asyncio.Queue()
+    try:
+        await run_and_persist(
+            java_client=BackendJavaClient(
+                base_url="http://java.test", transport=httpx.MockTransport(handler)
+            ),
+            conversation_id="conv-1",
+            assistant_message_id="msg-2",
+            authorization=None,
+            graph_input=_graph_input(),
+            models=_models(mock_sync_llm_model, mock_streaming_llm_model),
+            usage_recorder=usage_recorder,
+            queue=queue,
+            session_factory=lambda: _SessionCtx(),  # type: ignore[arg-type]
+            trace_id="gw-req-0123456789",
+        )
+    finally:
+        session_logger.removeHandler(records)
+
+    assert patched["trace"]["traceId"] == "gw-req-0123456789"
+    assert request_ids == {"gw-req-0123456789"}
+    assert usage_recorder.request_id == "test-request"
+    messages = [record.getMessage() for record in records.records]
+    assert "request_id=gw-req-0123456789 turn=test-request" in messages
+    assert {record.trace_id for record in records.records} == {"gw-req-0123456789"}  # type: ignore[attr-defined]
+    assert any("ref=gw-req-0" in message for message in messages)
+    error_item = await queue.get()
+    assert isinstance(error_item, ErrorItem)
+    assert error_item.message.endswith("(Mã tham chiếu: gw-req-0)")
 
 
 async def _state_row_exists(session: AsyncSession, conversation_id: str) -> bool:

@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.lifespan import lifespan
 from app.core.observability.logging_config import configure_logging
 from app.core.observability.middleware import request_logging_middleware
+from app.core.observability.request_id import RequestIdMiddleware
 
 # Sets the root format, silences noisy/secret-leaking third-party loggers
 # (httpx/httpcore/openai/anthropic/...) and attaches the redaction filter that
@@ -31,6 +32,10 @@ app = FastAPI(
 # response carry two Access-Control-Allow-Origin values
 # ("http://localhost:5173, *"), which browsers reject outright.
 app.middleware("http")(request_logging_middleware)
+# Added last, so it is the outermost user middleware: the request id is bound before the
+# request log line above and for everything below it (handlers, the SSE stream, the chat
+# turn's background task). See app/core/observability/request_id.py.
+app.add_middleware(RequestIdMiddleware)
 
 register_exception_handlers(app)
 

@@ -37,6 +37,7 @@ from app.core.errors.exceptions import (
     RequestTooLargeException,
     UsageLimitExceededException,
 )
+from app.core.observability.request_id import current_request_id
 from app.core.security.sanitizer import detect_prompt_injection, sanitize_input_text
 from app.core.timezone import now_ict
 from app.core.usage.cost_calculator import estimate as estimate_cost
@@ -468,6 +469,7 @@ class ChatStreamService:
                 budget=budget,
                 claim=claim,
                 started_at=started_at,
+                trace_id=current_request_id(),
             )
         )
         _background_tasks.add(task)

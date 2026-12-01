@@ -56,8 +56,10 @@ _NOISY_PROVIDER_LOGGERS = (
 # obvious which loggers above are there *because* of the redaction rule.
 _OTHER_NOISY_LOGGERS = ("sqlalchemy.engine", "asyncio")
 
-# `trace_id` is the chat turn's request id (`TraceIdFilter`), "-" outside a turn: grep one
-# id to get every line of the turn that produced an answer (shown on its staff ticket).
+# `trace_id` is the request id (`TraceIdFilter`): the HTTP request's `X-Request-ID`
+# (`app.core.observability.request_id`), shared with the gateway and backend-java, also used
+# by the chat turn it starts and the Celery tasks it queues; "-" outside of a request. Grep
+# one id to get every line of a request (the chat turn's one is shown on its staff ticket).
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s [%(trace_id)s]: %(message)s"
 _NO_TRACE_ID = "-"
 
@@ -139,6 +141,13 @@ def bind_trace_id(trace_id: str) -> Token[str]:
 
 def unbind_trace_id(token: Token[str]) -> None:
     _trace_id.reset(token)
+
+
+def current_trace_id() -> str | None:
+    """The id bound by `bind_trace_id` in this context, None when nothing is bound."""
+
+    trace_id = _trace_id.get()
+    return None if trace_id == _NO_TRACE_ID else trace_id
 
 
 class TraceIdFilter(logging.Filter):

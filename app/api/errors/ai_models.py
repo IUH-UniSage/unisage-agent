@@ -9,7 +9,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
 
-from app.api.errors.envelope import error_content, new_reference, public_chat_error
+from app.api.errors.envelope import error_content, public_chat_error, request_reference
 from app.core.budget.tracker import RequestBudgetRejectedError
 from app.core.errors.llm_failure import describe_llm_failure
 from app.core.errors.provider_errors import EmbeddingProviderError
@@ -51,7 +51,7 @@ async def ai_model_failure_handler(request: Request, exc: Exception) -> JSONResp
     failure = describe_llm_failure(exc)
     credential = getattr(exc, "credential", None)
     api_key = getattr(credential, "api_key", None)
-    reference = new_reference()
+    reference = request_reference(request)
     logger.error(
         "AI model failure (%s, purpose=%s, ref=%s): %s",
         failure.reason,

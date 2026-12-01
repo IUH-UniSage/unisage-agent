@@ -28,6 +28,7 @@ from typing import Any, Literal
 import httpx
 
 from app.core.config import settings
+from app.core.observability.request_id import REQUEST_ID_HEADER, current_request_id
 
 MessageRole = Literal["USER", "ASSISTANT"]
 MessageStatus = Literal["PENDING", "STREAMING", "COMPLETED", "ERROR"]
@@ -98,6 +99,10 @@ def _auth_headers(
     explicitly (see `_resolve_guest_session_token` in `app/api/v1/chat.py`).
     Only honored by Java together with a valid `X-Internal-Secret`, so it's
     safe to always include once we're already sending the secret.
+
+    `X-Request-ID` is the id bound for the current request/turn/task (see
+    `app.core.observability.request_id`), so Java logs the call under the same id;
+    omitted outside of one (e.g. a Beat-scheduled task), where Java makes its own.
     """
 
     headers: dict[str, str] = {"X-Internal-Secret": settings.APP_INTERNAL_SECRET_KEY}
@@ -105,6 +110,9 @@ def _auth_headers(
         headers["Authorization"] = authorization
     if guest_session_token:
         headers["X-Guest-Session-Token"] = guest_session_token
+    request_id = current_request_id()
+    if request_id is not None:
+        headers[REQUEST_ID_HEADER] = request_id
     return headers
 
 
