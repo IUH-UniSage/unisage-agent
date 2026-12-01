@@ -86,7 +86,9 @@ def public_chat_message(failure: LLMFailure | None, *, reference: str | None) ->
 
 
 def short_reference(request_id: str) -> str:
-    """The first 8 hex chars of a request id - short enough to read out, and what every
-    log line for that request can be searched by."""
+    """The first 8 chars of a request id - short enough to read out, and a prefix of the id
+    every log line of that request carries, so it greps as-is. Not stripped of `-`: for a
+    UUID the first 8 chars are hex either way, and a client-chosen `X-Request-ID` (see
+    `app.core.observability.request_id`) must stay a literal prefix of itself."""
 
-    return request_id.replace("-", "")[:8]
+    return request_id[:8]

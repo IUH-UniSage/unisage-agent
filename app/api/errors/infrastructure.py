@@ -13,7 +13,7 @@ from qdrant_client.http.exceptions import ApiException as QdrantApiException
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.errors.envelope import error_content, new_reference, public_chat_error
+from app.api.errors.envelope import error_content, public_chat_error, request_reference
 from app.core.errors.error_codes import ErrorCode
 from app.core.security.redaction import safe_error_message
 from app.integrations.backend_java_client import BackendJavaError
@@ -38,7 +38,7 @@ def infrastructure_handler(error_code: ErrorCode, component: str) -> ExceptionHa
     generic 500 (a plain system message for a student/guest on a chat route)."""
 
     async def _handler(request: Request, exc: Exception) -> JSONResponse:
-        reference = new_reference()
+        reference = request_reference(request)
         logger.error(
             "%s failure (ref=%s): %s",
             component,

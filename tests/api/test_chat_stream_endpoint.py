@@ -56,6 +56,7 @@ class _JavaBackend:
                 "x_internal_secret": request.headers.get("x-internal-secret"),
                 "x_forwarded_for": request.headers.get("x-forwarded-for"),
                 "x_guest_session_token": request.headers.get("x-guest-session-token"),
+                "x_request_id": request.headers.get("x-request-id"),
             }
         )
 
@@ -159,6 +160,31 @@ def test_missing_authorization_header_is_treated_as_guest_and_streams(
     assert "event: done" in body
     # Guest -> no Authorization header forwarded to Java on any call.
     assert all(call["authorization"] is None for call in java.calls)
+
+
+def test_the_gateway_request_id_follows_the_turn_to_java_and_back(
+    client: TestClient, mock_graph_models: GraphModels
+) -> None:
+    java = _JavaBackend()
+    _override_java(java)
+    _override_models(mock_graph_models)
+
+    with client.stream(
+        "POST",
+        "/api/v1/chat/stream",
+        json={"conversation_id": "conv-1", "message": "Điều kiện học bổng là gì?"},
+        headers={"X-Request-ID": "gw-chat-0123456789"},
+    ) as response:
+        assert response.status_code == 200
+        assert response.headers["X-Request-ID"] == "gw-chat-0123456789"
+        body = "".join(response.iter_text())
+
+    assert "event: done" in body
+    paths = {call["path"] for call in java.calls}
+    assert {"/messages/turn", "/messages/msg-2", "/internal/message-traces"} <= paths
+    assert {call["x_request_id"] for call in java.calls} == {"gw-chat-0123456789"}
+    [trace] = [call for call in java.calls if call["path"] == "/internal/message-traces"]
+    assert trace["body"]["traceId"] == "gw-chat-0123456789"
 
 
 def test_malformed_trusted_header_is_400_not_401(client: TestClient) -> None:

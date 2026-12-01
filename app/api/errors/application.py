@@ -8,11 +8,13 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api.errors.envelope import error_content, new_reference, public_chat_error
+from app.api.errors.envelope import error_content, public_chat_error, request_reference
 from app.core.config import settings
 from app.core.errors.error_codes import ErrorCode
 from app.core.errors.exceptions import UniSageException
 from app.core.errors.llm_failure import LLMCallException
+from app.core.observability.logging_config import bind_trace_id, unbind_trace_id
+from app.core.observability.request_id import REQUEST_ID_HEADER, request_id_of
 from app.rag.chunking.table_row import TableStructureError
 
 logger = logging.getLogger(__name__)
@@ -25,11 +27,25 @@ async def unisage_exception_handler(request: Request, exc: UniSageException) -> 
     message, errors = exc.message, exc.errors
     if isinstance(exc, LLMCallException):
         # e.g. "no CHAT credential" raised before the chat stream starts.
-        reference = new_reference()
+        reference = request_reference(request)
         logger.error("AI model failure (%s, ref=%s): %s", exc.failure.reason, reference, message)
         public = public_chat_error(request, exc.failure, reference=reference)
         if public is not None:
             message, errors = public
+    elif exc.error_code.http_status >= 500:
+        # A server-side failure the user may report: log it and hand them the request id
+        # to quote, same as the catch-all below.
+        reference = request_reference(request)
+        logger.error(
+            "%s (code=%s, ref=%s): %s",
+            type(exc).__name__,
+            exc.error_code.code,
+            reference,
+            message,
+            exc_info=exc,
+        )
+        message = f"{message} (Mã tham chiếu: {reference})"
+        errors = {**errors, "reference": reference}
     return JSONResponse(
         status_code=exc.error_code.http_status,
         content=error_content(exc.error_code.code, message, errors),
@@ -100,11 +116,21 @@ async def validation_exception_handler(
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Catch-all fallback, mirroring Java's `Exception.class` handler: log the
-    full traceback server-side, return a generic 500 to the client."""
+    full traceback server-side, return a generic 500 to the client.
 
-    del request
-    reference = new_reference()
-    logger.exception("Unhandled exception (ref=%s)", reference, exc_info=exc)
+    The reference is the request id. Starlette runs this handler in `ServerErrorMiddleware`,
+    outside `RequestIdMiddleware`: the id is read from the request scope, re-bound so the
+    traceback's log line carries it, and set on the response here since that middleware
+    no longer sees it."""
+
+    reference = request_reference(request)
+    request_id = request_id_of(request)
+    token = bind_trace_id(request_id) if request_id is not None else None
+    try:
+        logger.exception("Unhandled exception (ref=%s)", reference, exc_info=exc)
+    finally:
+        if token is not None:
+            unbind_trace_id(token)
     return JSONResponse(
         status_code=ErrorCode.INTERNAL_ERROR.http_status,
         content=error_content(
@@ -112,4 +138,5 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
             f"{ErrorCode.INTERNAL_ERROR.message} (Mã tham chiếu: {reference})",
             {"reference": reference},
         ),
+        headers={REQUEST_ID_HEADER: request_id} if request_id is not None else None,
     )

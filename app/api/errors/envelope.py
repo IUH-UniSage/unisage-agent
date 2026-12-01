@@ -1,6 +1,6 @@
-"""Building blocks shared by every exception handler: the response envelope, the short
-reference code logged with each failure, and the chat-specific "how much detail may this
-caller see" decision."""
+"""Building blocks shared by every exception handler: the response envelope, the reference
+code logged with each failure (the request id), and the chat-specific "how much detail may
+this caller see" decision."""
 
 import uuid
 from typing import Any
@@ -14,6 +14,7 @@ from app.core.errors.public_errors import (
     public_chat_message,
     short_reference,
 )
+from app.core.observability.request_id import request_id_of
 
 _CHAT_PATH_PREFIX = "/api/v1/chat"
 
@@ -34,6 +35,14 @@ def new_reference() -> str:
     user reports can be found in the logs."""
 
     return short_reference(uuid.uuid4().hex)
+
+
+def request_reference(request: Request) -> str:
+    """The reference for a failure of this request: its `X-Request-ID` (the id the gateway,
+    backend-java and every log line of the request carry), or a fresh short code when the
+    request has none (e.g. a handler called outside `RequestIdMiddleware`)."""
+
+    return request_id_of(request) or new_reference()
 
 
 def public_chat_error(

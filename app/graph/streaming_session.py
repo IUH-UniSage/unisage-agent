@@ -261,8 +261,18 @@ async def run_and_persist(
     budget: BudgetContext | None = None,
     claim: ClaimContext | None = None,
     started_at: float | None = None,
+    trace_id: str | None = None,
 ) -> None:
     """Run the graph, stream tokens into `queue`, always finalize.
+
+    `trace_id` is the HTTP request's `X-Request-ID` (`current_request_id()`): every log
+    line of the turn, the error reference shown to the user and the staff message trace
+    carry it, so one id finds the turn in the gateway, backend-java and agent logs and in
+    the admin trace search. Absent (no HTTP request), the turn's own `request_id` is used.
+    The turn's `request_id` itself stays a fresh UUID: it keys the usage log
+    (`request_usage_logs.request_id`, a unique uuid column Java dedupes on) and the Redis
+    budget reservation and its once-only settle marker, which a client-chosen header that
+    can repeat must not share.
 
     `started_at` (`time.perf_counter()` when the request arrived) starts the turn's clock;
     a completed answer stores the total as the message's `responseTimeMs`.
@@ -308,8 +318,12 @@ async def run_and_persist(
     response_text: str
     graph_output = None
     error_item: ErrorItem | None = None
-    # Every log line of this turn carries its request id, the trace id on the staff ticket.
-    trace_id_token = bind_trace_id(usage_recorder.request_id)
+    # Every log line of this turn carries the trace id, the one on the staff ticket.
+    trace_id = trace_id or usage_recorder.request_id
+    trace_id_token = bind_trace_id(trace_id)
+    if trace_id != usage_recorder.request_id:
+        # The usage log and budget lines name the turn id: this joins them to the request.
+        logger.info("request_id=%s turn=%s", trace_id, usage_recorder.request_id)
     try:
         # A submit turn holds the panel claim: past its deadline it is cancelled
         # before any further Java or state write (the lease outlives the deadline).
@@ -349,7 +363,7 @@ async def run_and_persist(
                 for warning in _admin_warnings(graph_output, graph_input):
                     await queue.put(warning)
             except Exception as exc:
-                reference = short_reference(usage_recorder.request_id)
+                reference = short_reference(trace_id)
                 logger.exception(
                     "graph execution failed for conversation_id=%s, message_id=%s, ref=%s",
                     conversation_id,
@@ -456,7 +470,7 @@ async def run_and_persist(
                 await _finalize_safely(
                     lambda: java_client.push_message_trace(
                         message_id=assistant_message_id,
-                        trace_id=usage_recorder.request_id,
+                        trace_id=trace_id,
                         chunks=graph_output.context_chunks if graph_output is not None else [],
                         web_sources=graph_output.context_web if graph_output is not None else [],
                     ),
@@ -479,7 +493,7 @@ async def run_and_persist(
             TimeoutError("claimed turn deadline"),
             streamed_any=bool(accumulated),
             detailed=can_see_ai_details(graph_input.security.permissions),
-            reference=short_reference(usage_recorder.request_id),
+            reference=short_reference(trace_id),
         )
     finally:
         # Closes exactly once here regardless of which path above ran - success,

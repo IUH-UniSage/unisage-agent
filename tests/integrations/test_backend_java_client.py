@@ -7,6 +7,8 @@ import httpx
 import pytest
 
 from app.core.config import settings
+from app.core.observability.logging_config import bind_trace_id, unbind_trace_id
+from app.core.observability.request_id import REQUEST_ID_HEADER
 from app.integrations.backend_java_client import (
     BackendJavaClient,
     BackendJavaConnectionError,
@@ -936,3 +938,28 @@ async def test_get_period_totals_sends_period_and_period_key_params() -> None:
 
     assert seen["params"] == {"period": "DAILY", "periodKey": "2026-09-28"}
     assert result["totals"] == {"SYSTEM": 1500}
+
+
+@pytest.mark.asyncio
+async def test_the_bound_request_id_is_forwarded_as_x_request_id() -> None:
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get(REQUEST_ID_HEADER))
+        return httpx.Response(201, json={"id": "msg-1"})
+
+    client = _client_with(handler)
+
+    token = bind_trace_id("gw-req-0123456789")
+    try:
+        await client.create_message(
+            conversation_id="conv-1", role="USER", content="hello", authorization=None
+        )
+    finally:
+        unbind_trace_id(token)
+    # Nothing bound (e.g. a Beat-scheduled task): no header, Java makes its own id.
+    await client.create_message(
+        conversation_id="conv-1", role="USER", content="hello", authorization=None
+    )
+
+    assert seen == ["gw-req-0123456789", None]

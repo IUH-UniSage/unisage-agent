@@ -9,6 +9,9 @@ neither creates an import cycle back to it).
 from celery import Celery
 from kombu import Queue
 
+# Connects the request-id signals (publish header, worker bind/unbind) and keeps Celery
+# from replacing the logging set up below - see the module.
+import app.worker.request_id  # noqa: F401
 from app.core.config import settings
 from app.core.observability.logging_config import configure_logging
 
