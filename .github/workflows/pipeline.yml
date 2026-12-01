@@ -379,8 +379,17 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions: {actions: read}   # read the run start time (Run start time step)
     steps:
+      - name: Run start time
+        # Start of this run attempt (CI included), so Slack can show the whole pipeline time.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" --jq .run_started_at) || started=""
+          ts=""
+          if [ -n "$started" ]; then ts=$(date -d "$started" +%s) || ts=""; fi
+          echo "RUN_START_TS=$ts" >> "$GITHUB_ENV"
       - name: Slack
         env:
           WEBHOOK: ${{ secrets.SLACK_DEPLOY_WEBHOOK_URL }}
@@ -401,6 +410,7 @@ jobs:
             echo "SLACK_DEPLOY_WEBHOOK_URL not set; skipping"
             exit 0
           fi
+          dur() { local s=$(( $1 > 0 ? $1 : 0 )); echo "$((s / 60)) phút $((s % 60)) giây"; }
           result() { echo "$NEEDS" | jq -r --arg j "$1" '.[$j].result'; }
           sha7=${GITHUB_SHA::7}
 
@@ -418,9 +428,14 @@ jobs:
 
             if [ -z "$first_red" ]; then
               secs=$(( ${END_TS:-$(date +%s)} - ${START_TS:-$(date +%s)} ))
-              head="[$SVC] $old → $sha7: Deploy xong ($((secs / 60)) phút $((secs % 60)) giây)."
+              took="deploy $(dur "$secs")"
+              if [ -n "$RUN_START_TS" ] && [ -n "$START_TS" ]; then
+                took="tổng $(dur $(( START_TS + secs - RUN_START_TS ))): CI $(dur $(( START_TS - RUN_START_TS ))), deploy $(dur "$secs")"
+              fi
+              head="[$SVC] $old → $sha7: Deploy xong ($took)."
             else
               head=":x: [$SVC] $old → $sha7: lỗi ở bước $first_red"
+              [ -z "$RUN_START_TS" ] || head="$head (sau $(dur $(( $(date +%s) - RUN_START_TS ))))"
               if [ "$first_red" = "deploy" ]; then
                 if [ -n "$INFRA_CONCLUSION" ] && [ "$INFRA_CONCLUSION" != "success" ]; then
                   head="$head, đã rollback về $old"
