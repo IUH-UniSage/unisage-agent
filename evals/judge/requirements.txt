@@ -38,11 +38,6 @@ click==8.5.0
     # via
     #   huggingface-hub
     #   instructor
-colorama==0.4.6
-    # via
-    #   pytest
-    #   tqdm
-    #   typer
 cryptography==50.0.2
     # via google-auth
 dataclasses-json==0.6.7
@@ -62,7 +57,7 @@ distro==1.9.0
     #   openai
 docstring-parser==0.18.0
     # via instructor
-filelock==4.1.0
+filelock==4.3.0
     # via
     #   datasets
     #   huggingface-hub
@@ -70,14 +65,14 @@ frozenlist==1.8.0
     # via
     #   aiohttp
     #   aiosignal
-fsspec==2026.7.0
+fsspec[http]==2026.7.0
     # via
     #   datasets
     #   huggingface-hub
-google-auth==2.61.0
+google-auth[requests]==2.61.0
     # via google-genai
 google-genai==2.29.0
-    # via -r evals/judge/requirements.in
+    # via -r requirements.in
 h11==0.16.0
     # via
     #   httpcore
@@ -130,7 +125,7 @@ langchain==1.4.4
     #   ragas
 langchain-community==0.3.31
     # via
-    #   -r evals/judge/requirements.in
+    #   -r requirements.in
     #   ragas
 langchain-core==1.6.9
     # via
@@ -250,10 +245,10 @@ pygments==2.21.0
     #   rich
 pytest==9.1.1
     # via
-    #   -r evals/judge/requirements.in
+    #   -r requirements.in
     #   pytest-asyncio
 pytest-asyncio==1.4.0
-    # via -r evals/judge/requirements.in
+    # via -r requirements.in
 python-dateutil==2.9.0.post0
     # via pandas
 python-dotenv==1.2.4
@@ -265,7 +260,7 @@ pyyaml==6.0.3
     #   langchain-community
     #   langchain-core
 ragas==0.4.3
-    # via -r evals/judge/requirements.in
+    # via -r requirements.in
 regex==2026.9.29
     # via
     #   instructor
@@ -349,9 +344,7 @@ typing-inspection==0.4.4
     #   pydantic
     #   pydantic-settings
 tzdata==2026.5
-    # via
-    #   -r evals/judge/requirements.in
-    #   pandas
+    # via -r requirements.in
 urllib3==2.8.0
     # via
     #   instructor
