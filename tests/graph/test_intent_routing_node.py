@@ -98,3 +98,57 @@ def test_greeting_alone_falls_back_to_one_advisory_single_task() -> None:
     assert len(plan.advisory_tasks) == 1
     task, mode = plan.advisory_tasks[0]
     assert (task.intent, task.query, mode) == ("academic_advisory", "Chào bot", "SINGLE")
+
+
+def _classified(*tasks: ClassifiedTask, confidence: float | None) -> IntentClassification:
+    return IntentClassification(tasks=list(tasks), confidence=confidence)
+
+
+@pytest.mark.parametrize("confidence", [0.5, 0.85])
+def test_off_topic_below_the_confidence_floor_is_searched_instead(
+    confidence: float,
+) -> None:
+    plan = plan_route(_classified(_task("off_topic", "nội dung bài báo X"), confidence=confidence))
+
+    assert plan.end is None
+    assert plan.advisory_tasks == [
+        (
+            ClassifiedTask(
+                intent="academic_advisory", query="nội dung bài báo X", routing_mode="SINGLE"
+            ),
+            "SINGLE",
+        )
+    ]
+
+
+def test_confident_off_topic_still_ends_the_turn() -> None:
+    plan = plan_route(_classified(_task("off_topic"), confidence=0.95))
+
+    assert plan.end == "OFF_TOPIC"
+
+
+def test_off_topic_quoting_a_recent_answer_is_searched_instead() -> None:
+    answer = (
+        "Một số công bố gần đây: ZIF-67 grafted-boehmite-PVA composite membranes with "
+        "enhanced removal efficiency towards Cr(VI) — Tạp chí: Chemosphere."
+    )
+    message = 'nội dung của bài "ZIF-67 grafted-boehmite-PVA composite membranes" là gì'
+
+    plan = plan_route(
+        _classified(_task("off_topic", message), confidence=0.95),
+        message=message,
+        recent_answers=[answer],
+    )
+
+    assert plan.end is None
+    assert plan.advisory_tasks[0][0].query == message
+
+
+def test_off_topic_sharing_only_a_few_words_with_a_recent_answer_ends_the_turn() -> None:
+    plan = plan_route(
+        _classified(_task("off_topic"), confidence=0.95),
+        message="giá vàng hôm nay bao nhiêu",
+        recent_answers=["Học phí hôm nay đã cập nhật, giá mỗi tín chỉ là 930.000 đồng."],
+    )
+
+    assert plan.end == "OFF_TOPIC"
