@@ -221,26 +221,66 @@ def test_refers_back(message: str, expected: bool) -> None:
     assert refers_back(message) is expected
 
 
-def test_a_message_calling_the_previous_subject_back_by_a_common_noun_gets_its_name() -> None:
+_SEMINAR = "Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"
+
+
+def test_a_bare_call_back_gets_the_previous_subject_and_keeps_it_as_the_referent() -> None:
     """ "kết quả thực nghiệm của bài báo" after a question about one paper was rewritten
     without the paper and retrieved another document (10/12/2026)."""
 
-    previous = {"chu_de": "Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"}
-
     slots, added = carry_over(
-        previous,
+        {"chu_de": _SEMINAR},
         {"chu_de": "hạn nộp bài"},
         "hạn nộp bài của hội thảo đó",
         "Hạn nộp bài của hội thảo là khi nào?",
     )
 
-    assert added == ["Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"]
-    assert slots == {"chu_de": "Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"}
+    assert added == [_SEMINAR]
+    assert slots == {"chu_de": "hạn nộp bài", "doi_tuong": _SEMINAR}
 
 
-def test_no_subject_is_added_when_the_rewrite_kept_it_or_the_message_names_a_new_one() -> None:
-    previous = {"chu_de": "Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"}
-    kept = "Hạn nộp bài của Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026?"
-    assert carry_over(previous, {}, "hạn nộp bài của hội thảo đó", kept) == ({}, [])
+def test_the_referent_outlives_a_turn_whose_rewrite_named_it_itself() -> None:
+    """Prod retest 10/12/2026: turn 4's rewrite named the paper itself and its `chu_de` became
+    "phương pháp nghiên cứu"; turn 5 "bài này được tài trợ bao nhiêu tiền" then got that
+    method list instead of the paper."""
+
+    named = f"Phương pháp của {_SEMINAR} là gì?"
+    slots, added = carry_over(
+        {"chu_de": "hạn nộp bài", "doi_tuong": _SEMINAR},
+        {"chu_de": "phương pháp"},
+        "phương pháp của hội thảo đó",
+        named,
+    )
+    assert added == []
+    assert slots == {"chu_de": "phương pháp", "doi_tuong": _SEMINAR}
+
+    slots, added = carry_over(
+        slots,
+        {"chu_de": "kinh phí"},
+        "hội thảo này được tài trợ bao nhiêu",
+        "Hội thảo này được tài trợ bao nhiêu?",
+    )
+    assert added == [_SEMINAR]
+    assert slots["doi_tuong"] == _SEMINAR
+
+
+def test_nothing_is_added_when_the_rewrite_resolved_the_call_back() -> None:
+    """Prod retest 10/12/2026: "điều kiện tiên quyết của học phần đó" was rewritten with
+    "học phần Cơ lưu chất", yet "(số tín chỉ của học phần)" - the previous `chu_de` - was
+    appended."""
+
+    question = "Điều kiện tiên quyết của học phần Cơ lưu chất là gì?"
+    slots, added = carry_over(
+        {"chu_de": "số tín chỉ của học phần", "hoc_phan": "Cơ lưu chất"},
+        {"chu_de": "điều kiện tiên quyết", "hoc_phan": "Cơ lưu chất"},
+        "điều kiện tiên quyết của học phần đó",
+        question,
+    )
+    assert added == []
+    assert slots["hoc_phan"] == "Cơ lưu chất"
+    # A new question carries nothing.
     new = {"chu_de": "học phí"}
-    assert carry_over(previous, new, "học phí ngành kế toán khóa 20", "Học phí?") == (new, [])
+    assert carry_over({"chu_de": _SEMINAR}, new, "học phí ngành kế toán khóa 20", "Học phí?") == (
+        new,
+        [],
+    )

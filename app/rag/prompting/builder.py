@@ -220,6 +220,7 @@ def last_retrieval_questions(history: Sequence[HistoryMessage]) -> list[str]:
 PREVIOUS_RETRIEVAL_SLOTS_LABEL = "Ngữ cảnh của lượt đó:"
 _SLOT_LABELS = {
     "chu_de": "điều đang hỏi",
+    "doi_tuong": "đối tượng đang bàn",
     "hoc_phan": "học phần",
     "nganh_hoc": "ngành",
     "khoa_nhap_hoc": "khóa",
