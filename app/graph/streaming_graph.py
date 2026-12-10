@@ -91,6 +91,7 @@ from app.graph.nodes.cross_encoder_rerank import (
 )
 from app.graph.nodes.generation_synthesis import build_generation_agent, run_generation_synthesis
 from app.graph.nodes.greeting import detect_greeting, greeting_for
+from app.graph.nodes.intent_routing import ACADEMIC_INTENTS as _ACADEMIC_INTENTS
 from app.graph.nodes.intent_routing import plan_route
 from app.graph.nodes.llm_rerank import (
     LLM_RERANK_SKIPPED,
@@ -357,7 +358,17 @@ async def _classified_turn(
 
     # IntentRoutingNode (deterministic).
     trace.node("04_IntentRoutingNode")
-    route_plan = plan_route(classification)
+    route_plan = plan_route(
+        classification,
+        message=graph_input.user_message,
+        recent_answers=[
+            turn.content for turn in graph_input.history[-4:] if turn.role == "ASSISTANT"
+        ],
+    )
+    intents = {task.intent for task in classification.tasks}
+    refused_by_label = "off_topic" in intents and not intents & _ACADEMIC_INTENTS
+    if refused_by_label and route_plan.end is None:
+        logger.info("off_topic overridden confidence=%s -> advisory", classification.confidence)
 
     if route_plan.end == "SOCIAL_CHAT":
         # SocialChatNode (streaming).
