@@ -27,6 +27,7 @@ from app.schemas.intent import ClassifiedTask
 # Stored, in this order.
 SLOT_FIELDS = (
     "chu_de",
+    "doi_tuong",
     "hoc_phan",
     "nganh_hoc",
     "khoa_nhap_hoc",
@@ -68,9 +69,14 @@ _REFERENT_NOUN = (
     r"|chuong trinh|hoc phan|mon hoc|mon|hoi thao|cuoc thi|su kien|hoat dong|hoc bong)"
 )
 _DEMONSTRATIVE = r"(?:nay|do|tren|ay|kia|vua roi|vua noi)"
+# What a rewrite may add after the noun ("Kết quả thực nghiệm của bài báo là gì?").
+_QUESTION_TAIL = (
+    r"(?: (?:la |co |gom |bao gom )?(?:gi|bao nhieu|nhu the nao|the nao|nhu nao|ra sao"
+    r"|nhung gi|o dau|khi nao|bao lau|ai))?"
+)
 _REFERS_BACK = re.compile(
     rf"\b{_REFERENT_NOUN} {_DEMONSTRATIVE}\b"
-    rf"|\b(?:cua|trong|ve|o|tai) {_REFERENT_NOUN}(?: {_DEMONSTRATIVE})?$"
+    rf"|\b(?:cua|trong|ve|o|tai) {_REFERENT_NOUN}(?: {_DEMONSTRATIVE})?{_QUESTION_TAIL}$"
 )
 _REFERS_BACK_MAX_WORDS = 16
 
@@ -152,18 +158,12 @@ def carry_over(
     """The turn's slots and the phrases to add to its question. For a follow-up: a field the
     previous turn had, this turn's message did not set and its rewritten `question` does not
     state is carried into the stored slots, and the ones in _CARRIED also into the question.
-    For a message that calls the previous subject back by a common noun (`refers_back`): that
-    subject, into the question and as the stored subject."""
+    For a message that calls a thing back by a common noun (`refers_back`): see `_referent`."""
 
     if not previous:
         return dict(current), []
     if not is_follow_up(message):
-        referent = _referent(previous, message, question)
-        if referent:
-            # Stored as this turn's subject too, so the next call-back ("phương pháp của bài
-            # báo") still finds the thing and not "kết quả thực nghiệm".
-            return clean_slots({**current, "chu_de": referent[0]}), referent
-        return dict(current), []
+        return _referent(previous, current, message, question)
     merged = dict(current)
     added: list[str] = []
     for field in SLOT_FIELDS:
@@ -176,14 +176,23 @@ def carry_over(
     return {field: merged[field] for field in SLOT_FIELDS if field in merged}, added
 
 
-def _referent(previous: Mapping[str, str], message: str, question: str) -> list[str]:
-    """The previous turn's subject, for a message that calls it back by a common noun only
-    ("của bài báo"), when the rewritten `question` lost it."""
+def _referent(
+    previous: Mapping[str, str], current: Mapping[str, str], message: str, question: str
+) -> tuple[dict[str, str], list[str]]:
+    """For a message that calls a thing back by a common noun only ("của bài báo"): the
+    thing - the previous turn's `doi_tuong`, else its `chu_de` - is stored as this turn's
+    `doi_tuong`, so a later call-back still finds it (`chu_de` then holds what this turn
+    asks: "phương pháp nghiên cứu", not the paper). It is also written into the question
+    when the rewrite left the noun bare ("Kết quả thực nghiệm của bài báo là gì?"); a
+    rewrite that named it ("học phần Cơ lưu chất") gets nothing added."""
 
-    subject = previous.get("chu_de")
-    if not subject or not refers_back(message) or fold(subject) in fold(question):
-        return []
-    return [subject]
+    thing = previous.get("doi_tuong") or previous.get("chu_de")
+    if not thing or not refers_back(message):
+        return dict(current), []
+    slots = clean_slots({**current, "doi_tuong": thing})
+    if refers_back(question) and fold(thing) not in fold(question):
+        return slots, [thing]
+    return slots, []
 
 
 def with_context(sub_query: SubQuery, added: Sequence[str]) -> SubQuery:

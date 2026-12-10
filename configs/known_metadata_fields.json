@@ -934,6 +934,19 @@
         "điều đang hỏi"
       ],
       "description": "Ngữ cảnh tra cứu của hội thoại (retrieval_slots): điều lượt tra cứu hỏi (VD học phần tiên quyết, số tín chỉ)."
+    },
+    {
+      "field": "doi_tuong",
+      "scope": "retrieval",
+      "key_aliases": [
+        "doi_tuong_dang_ban",
+        "referent"
+      ],
+      "concept": "Đối tượng đang bàn",
+      "aliases": [
+        "đối tượng đang bàn"
+      ],
+      "description": "Ngữ cảnh tra cứu của hội thoại (retrieval_slots): tên của thứ người dùng đang hỏi tiếp bằng danh từ chung (bài báo, quy định, thông báo...), do code ghi."
     }
   ]
 }
