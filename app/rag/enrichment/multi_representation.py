@@ -12,12 +12,14 @@ from typing import Any
 
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
+from pydantic_ai.settings import ModelSettings
 from redis import asyncio as redis_asyncio
 
 from app.core.budget.tracker import BudgetTracker, RequestBudgetRejectedError
 from app.core.config import settings
 from app.core.errors.provider_errors import MalformedExtractionResponseError
 from app.core.llm.provider_models import build_model
+from app.core.llm.thinking import resolve_thinking
 from app.core.registry import model_router
 from app.core.registry.errors import NoAvailableCredentialError
 from app.core.registry.model_registry import (
@@ -132,6 +134,9 @@ class MultiRepresentationEnricher:
             model=model,
             system_prompt=get_templates().agent_multi_representation_enricher.format(
                 question_count=self.question_count
+            ),
+            model_settings=ModelSettings(
+                thinking=resolve_thinking(model, settings.INGEST_ENRICH_THINKING)
             ),
         )
 

@@ -166,6 +166,11 @@ class Settings(BaseSettings):
     # Free-tier keys allow ~15 requests/minute, but a sequential job easily goes faster than
     # that; 0 disables the pause. A call that already took longer than this adds no extra wait.
     INGEST_EXTRACTION_MIN_INTERVAL_SECONDS: float = Field(default=0.0, ge=0)
+    # Reasoning level of the per-chunk enrichment call (summary + suggested questions). Left
+    # unset, gpt-5-mini reasons at `medium` and a chunk can run past the provider client's 30 s
+    # read timeout: the call fails, the credential cools down and the embed waits 35 s per
+    # retry (10/12/2026). `False` becomes the lowest level the model accepts.
+    INGEST_ENRICH_THINKING: bool | Literal["minimal", "low", "medium", "high"] = False
     # When every EXTRACTION credential is cooling down, wait this long before retrying the
     # same chunk. A bit over the router's 30s default cooldown so the first key is usable again.
     INGEST_EXTRACTION_CREDENTIAL_WAIT_SECONDS: float = Field(default=35.0, ge=0)
