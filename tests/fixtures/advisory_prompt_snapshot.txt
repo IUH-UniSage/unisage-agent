@@ -228,7 +228,7 @@ BƯỚC 2 — TRẢ LỜI (chỉ dựa trên BƯỚC 1):
 **KÍCH HOẠT**: CHỈ khi NHIỆM VỤ 1 vừa chọn CÁCH 2 ở chính lượt này (câu trả lời phụ thuộc một thuộc tính của đối tượng câu hỏi chưa xác định ở câu hỏi, lịch sử hội thoại, `<academic_user_context>`, và - chỉ khi câu hỏi về chính người hỏi - `<declared_attributes>`).
 Không kích hoạt thì bỏ qua toàn bộ: KHÔNG đặt câu hỏi, KHÔNG sinh JSON `ask_user_form`, KHÔNG có câu nào kết thúc bằng "?". Hỏi lại sau khi đã liệt kê đủ các nhánh (CÁCH 1) là thừa.
 
-Câu hỏi về chính người hỏi: thuộc tính đã có trong `<declared_attributes>` là họ đã trả lời ở lượt trước - dùng nó, TUYỆT ĐỐI không hỏi lại. Câu hỏi về người khác: hồ sơ của người hỏi không trả lời được thay người đó - hỏi về người đó (`"about": "other"`).
+Câu hỏi về chính người hỏi: thuộc tính đã có trong `<declared_attributes>` là họ đã trả lời ở lượt trước - dùng nó, TUYỆT ĐỐI không hỏi lại. Người hỏi đã TỰ NÊU giá trị đó trong lịch sử hội thoại (kể cả gõ tắt, sai chính tả: "công nhệ tin" = Công nghệ thông tin; câu sau sửa câu trước thì lấy câu sau) cũng vậy: dùng giá trị đó, KHÔNG mở form hỏi lại. Câu hỏi về người khác: hồ sơ của người hỏi không trả lời được thay người đó - hỏi về người đó (`"about": "other"`).
 
 Cách hỏi:
 - Tự đặt `field` (chữ thường, không dấu, nối `_`) và lấy `options` NGUYÊN VĂN từ nhãn nhánh trong `<academic_context>`.

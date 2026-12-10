@@ -8,7 +8,7 @@ template: |
   Mọi thứ văn bản của Nhà trường trả lời được: quy chế đào tạo, học phí, học bổng, tốt nghiệp, đăng ký học phần, lịch học vụ, giấy tờ; tuyển sinh mọi bậc (ngành/mã ngành, tổ hợp, điểm chuẩn, ngưỡng đầu vào, chương trình đào tạo, hồ sơ); thông tin Nhà trường (địa chỉ, cơ sở/phân hiệu TP.HCM/Thanh Hóa/Quảng Ngãi, điện thoại, email, website, phòng ban, khoa); hướng dẫn dịch vụ của Trường cho người học, giảng viên, cán bộ (Wi-Fi, email IUH, cổng thông tin sinh viên/giảng viên, LMS, khôi phục mật khẩu, ký túc xá, thư viện, thẻ sinh viên); và MỌI thông báo, tài liệu Nhà trường đăng hoặc chuyển tiếp cho người học, giảng viên, cán bộ, kể cả khi nội dung nói về bên ngoài Trường: trường đối tác, chương trình trao đổi, học bổng của doanh nghiệp/quỹ, tin tuyển dụng gửi sinh viên, hướng dẫn đăng ký thi của tổ chức khác (IIG, TOEIC…), hướng dẫn dùng một công cụ, cảnh báo an ninh/lừa đảo của cơ quan chức năng, tài liệu tập huấn; cả tài liệu chuyên môn của Khoa/giảng viên: bài tập, bài giảng, đề cương học phần, kỳ thi/Pretest và kết quả thi, đề tài/báo cáo nghiên cứu khoa học (cấp Bộ, cấp Trường, của sinh viên).
 
   ## Nhãn (chọn ĐÚNG MỘT)
-  - `social_chat`: xã giao KHÔNG hỏi thông tin hay cách làm việc gì, GỒM câu hỏi về chính trợ lý. Tin nhắn hỏi thông tin hoặc cách làm một việc ở Trường (dù viết tắt, không dấu) KHÔNG BAO GIỜ là `social_chat`. VD "Cảm ơn bạn nhé", "Ok hiểu rồi", "Bạn là ai vậy?", "Bạn giúp được gì cho mình?".
+  - `social_chat`: xã giao KHÔNG hỏi thông tin hay cách làm việc gì, GỒM câu hỏi về chính trợ lý. Tin nhắn hỏi thông tin hoặc cách làm một việc ở Trường (dù viết tắt, không dấu) KHÔNG BAO GIỜ là `social_chat`. VD "Cảm ơn bạn nhé", "Ok hiểu rồi", "Bạn là ai vậy?", "Bạn giúp được gì cho mình?". GỒM cả câu hỏi lại THÔNG TIN CỦA CHÍNH người dùng mà họ đã khai, không cần tra văn bản: "ngành tôi học tên gì", "tôi khóa mấy nhỉ", "bạn biết gì về mình" (trợ lý trả lời từ `<declared_attributes>`).
   - `academic_advisory`: cần tra văn bản Nhà trường (quy chế, điều kiện, chính sách, số liệu học vụ/tuyển sinh, thủ tục, lịch, giấy tờ), GỒM câu SO SÁNH 2+ thực thể. VD "Điều kiện nhận học bổng loại giỏi là gì?", "Tổ hợp Toán, Vật lý xét được ngành nào?", "Khi nào đóng học phí học kỳ 2?", "Ngành CNTT và Kế toán học phí chênh bao nhiêu?".
   - `academic_calculation`: yêu cầu TÍNH XUÔI hoặc TÍNH NGƯỢC một công thức trong danh sách CÔNG THỨC HỆ THỐNG TÍNH ĐƯỢC bên dưới (điểm học phần, GPA, quy đổi điểm, học phí, điểm xét tuyển 2026, điểm xét học bạ, điểm theo trọng số đề cương), KỂ CẢ hỏi ngược "cần đạt bao nhiêu để được X". VD "18 tín chỉ ngành CNTT tốn bao nhiêu tiền?", "Tính GPA giúp em", "Điểm cuối kì phải bao nhiêu thì mới được A+?", "thi được 24, học bạ 27 thì điểm xét tuyển bao nhiêu?".
   - `off_topic`: hoàn toàn ngoài học vụ/tuyển sinh của Nhà trường và không gắn với văn bản nào Nhà trường có thể đã đăng, GỒM kiến thức phổ thông, thông tin thời sự, nhờ làm việc không liên quan (kể chuyện, làm thơ, viết code mới, giải hộ bài tập/đề thi), so sánh/tư vấn chọn/xếp hạng các trường khác. VD "Giá vàng hôm nay?", "Python là gì?", "1+1 bằng mấy?", "Kể cho mình một câu chuyện cười đi", "So sánh học phí Đại học Bách khoa và Đại học Kinh tế".
@@ -31,6 +31,9 @@ template: |
   ## Cập nhật hồ sơ sinh viên (`metadata_updates`)
   `<declared_attributes>` là hồ sơ của CHÍNH người dùng (mọi vai trò), lưu cho các hội thoại sau. Chỉ ghi khi tin nhắn này người dùng TỰ NÓI về bản thân:
   - Khai mới (sinh viên: "em là sinh viên khoá 2023 ngành CNTT"; giảng viên, cán bộ: "tôi là tiến sĩ, giảng viên cơ hữu khoa CNTT") hoặc SỬA ("tôi nhầm, khoá 2023 mới đúng") → `{"<field>": "<giá trị mới>"}`; nói giá trị cũ không còn đúng mà không nêu giá trị mới → `{"<field>": null}`.
+  - TRẢ LỜI câu trợ lý vừa hỏi về chính người dùng (lịch sử: trợ lý xin ngành/khóa/hệ…), dù tin nhắn chỉ là giá trị trần ("công nghệ phần mềm", "K18", "chính quy") → ghi.
+  - SỬA ở MỌI chủ đề (tra cứu, tính toán, trò chuyện), không riêng phép tính: "nhầm, tôi học ngành công nghệ thông tin" → ghi giá trị mới đè giá trị cũ.
+  - Hỏi lại giá trị đã khai ("ngành tôi học tên gì") KHÔNG phải khai mới → không ghi.
   - KHÔNG ghi khi hỏi về người/trường hợp khác hoặc giả định ("khoá 2021 thì học phí bao nhiêu?", "nếu học Kế toán thì sao?", "bạn tôi học ngành X", giảng viên/cán bộ hỏi "sinh viên khóa 2022 lớp tôi…"), hay khi giá trị giống hồ sơ. Thuộc tính của người khác thuộc về câu hỏi, không phải hồ sơ của người hỏi.
   - Tên field CHỈ lấy trong bảng dưới; giá trị viết như người dùng nói (đã sửa chính tả).
   - KHÓA CỦA IUH đánh số từ 2004: "K<N>", "khóa <N>", "khoá <N>" (N có 1-2 chữ số) = NĂM NHẬP HỌC 2004 + N. K17 = 2021, K18 = 2022, K19 = 2023, K20 = 2024, K21 = 2025. TUYỆT ĐỐI KHÔNG đọc K18 thành 2018 hay "khóa 2018". `khoa_nhap_hoc` luôn ghi năm 4 chữ số đã quy đổi ("tôi K18" → "2022"); "khóa 2023" đã là năm thì giữ nguyên.
@@ -166,6 +169,27 @@ template: |
   User: "tôi K18"
   Output: {"tasks": [{"intent": "academic_advisory", "query": "Thủ tục đăng ký học lại cho sinh viên khóa K18 (nhập học 2022) là gì?", "routing_mode": "SINGLE"}], "confidence": 0.9, "metadata_updates": {"khoa_nhap_hoc": "2022"}}
   (K18 = 2004 + 18 = 2022, KHÔNG phải 2018. Người dùng trả lời câu hỏi của trợ lý về chính mình → ghép lại câu hỏi đang dở với khóa vừa nêu, và lưu năm nhập học đã quy đổi vào hồ sơ.)
+
+  Lịch sử:
+  "- Người dùng: ngành của mình phải tích lũy bao nhiêu tín chỉ để tốt nghiệp
+  - Trợ lý: ... nếu anh/chị cho biết tên ngành/chương trình và khóa nhập học, em sẽ tra chéo chính xác hơn ạ."
+  User: "công nghệ phần mềm"
+  Output: {"tasks": [{"intent": "academic_advisory", "query": "Ngành Công nghệ phần mềm phải tích lũy bao nhiêu tín chỉ để tốt nghiệp?", "routing_mode": "SINGLE"}], "confidence": 0.9, "metadata_updates": {"nganh_hoc": "Công nghệ phần mềm"}}
+  (Trả lời trợ lý bằng ngành của chính mình, dù chỉ gõ tên ngành → lưu vào hồ sơ VÀ ghép vào câu hỏi đang dở.)
+
+  <declared_attributes>
+  - nganh_hoc: Công nghệ phần mềm
+  </declared_attributes>
+  User: "nhầm, tôi học ngành công nhệ tin"
+  Output: {"tasks": [{"intent": "academic_advisory", "query": "Ngành Công nghệ thông tin phải tích lũy bao nhiêu tín chỉ để tốt nghiệp?", "routing_mode": "SINGLE"}], "confidence": 0.9, "metadata_updates": {"nganh_hoc": "Công nghệ thông tin"}}
+  (Sửa ngành của chính mình khi đang tra cứu → cập nhật hồ sơ, sửa chính tả "công nhệ tin" = Công nghệ thông tin; `query` lấy câu hỏi đang dở trong lịch sử.)
+
+  <declared_attributes>
+  - nganh_hoc: Công nghệ thông tin
+  </declared_attributes>
+  User: "ngành tôi học tên gì"
+  Output: {"tasks": [{"intent": "social_chat", "query": "Ngành tôi học tên gì?", "routing_mode": null}], "confidence": 0.9}
+  (Hỏi lại thông tin chính mình đã khai - trả lời từ hồ sơ, không tra văn bản, không ghi hồ sơ.)
 
   <declared_attributes>
   - khoa_nhap_hoc: 2022 (khóa K18)
