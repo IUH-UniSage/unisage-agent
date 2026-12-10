@@ -5,6 +5,7 @@ from app.graph.retrieval_slots import (
     carry_over,
     clean_slots,
     is_follow_up,
+    refers_back,
     task_slots,
     with_context,
     with_course,
@@ -202,3 +203,44 @@ def test_task_slots_keep_a_major_the_question_names_by_its_abbreviation() -> Non
         "chu_de": "mức thu học phí",
         "nganh_hoc": "Công nghệ thông tin",
     }
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("kết quả thực nghiệm của bài báo", True),
+        ("hạn nộp hồ sơ của thông báo đó là khi nào", True),
+        ("quy định này áp dụng cho khóa nào", True),
+        ("đối tượng tham gia hội thảo trên", True),
+        ("liệt kê các bài báo nghiên cứu khoa học gần đây", False),
+        ("học phí ngành kế toán khóa 20", False),
+        ("điều kiện làm khóa luận tốt nghiệp là gì", False),
+    ],
+)
+def test_refers_back(message: str, expected: bool) -> None:
+    assert refers_back(message) is expected
+
+
+def test_a_message_calling_the_previous_subject_back_by_a_common_noun_gets_its_name() -> None:
+    """ "kết quả thực nghiệm của bài báo" after a question about one paper was rewritten
+    without the paper and retrieved another document (10/12/2026)."""
+
+    previous = {"chu_de": "Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"}
+
+    slots, added = carry_over(
+        previous,
+        {"chu_de": "hạn nộp bài"},
+        "hạn nộp bài của hội thảo đó",
+        "Hạn nộp bài của hội thảo là khi nào?",
+    )
+
+    assert added == ["Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"]
+    assert slots == {"chu_de": "Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"}
+
+
+def test_no_subject_is_added_when_the_rewrite_kept_it_or_the_message_names_a_new_one() -> None:
+    previous = {"chu_de": "Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026"}
+    kept = "Hạn nộp bài của Hội thảo khoa học sinh viên ngành Kỹ thuật hóa học năm 2026?"
+    assert carry_over(previous, {}, "hạn nộp bài của hội thảo đó", kept) == ({}, [])
+    new = {"chu_de": "học phí"}
+    assert carry_over(previous, new, "học phí ngành kế toán khóa 20", "Học phí?") == (new, [])

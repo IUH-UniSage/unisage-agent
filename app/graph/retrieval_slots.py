@@ -57,6 +57,32 @@ def is_follow_up(message: str) -> bool:
     return len(folded.split()) <= _FOLLOW_UP_MAX_WORDS and bool(_FOLLOW_UP.search(folded))
 
 
+# A thing named in an earlier turn, called back by a common noun and no name: "kết quả thực
+# nghiệm của bài báo" right after a question about one paper was rewritten as "Kết quả thực
+# nghiệm của bài báo là gì?" and retrieved another document's results section (10/12/2026).
+# The noun ends the message ("... của bài báo") or is followed by a demonstrative ("quy định
+# này", "đề tài đó"). Accents folded.
+_REFERENT_NOUN = (
+    r"(?:bai bao|bai viet|bai nghien cuu|bai|nghien cuu|cong trinh|de tai|du an|mo hinh"
+    r"|van ban|tai lieu|quy dinh|quy che|quyet dinh|thong bao|ke hoach|huong dan|bieu mau"
+    r"|chuong trinh|hoc phan|mon hoc|mon|hoi thao|cuoc thi|su kien|hoat dong|hoc bong)"
+)
+_DEMONSTRATIVE = r"(?:nay|do|tren|ay|kia|vua roi|vua noi)"
+_REFERS_BACK = re.compile(
+    rf"\b{_REFERENT_NOUN} {_DEMONSTRATIVE}\b"
+    rf"|\b(?:cua|trong|ve|o|tai) {_REFERENT_NOUN}(?: {_DEMONSTRATIVE})?$"
+)
+_REFERS_BACK_MAX_WORDS = 16
+
+
+def refers_back(message: str) -> bool:
+    """`message` asks about something an earlier turn named, calling it only by a common noun
+    ("kết quả thực nghiệm của bài báo", "hạn nộp của thông báo đó")."""
+
+    folded = fold(message).strip(" ?!.")
+    return len(folded.split()) <= _REFERS_BACK_MAX_WORDS and bool(_REFERS_BACK.search(folded))
+
+
 def task_slots(task: ClassifiedTask, question: str) -> dict[str, str]:
     """The fields of one SINGLE task, from the classifier's output and its standalone
     `question` (the cohort is read from it)."""
@@ -123,12 +149,20 @@ def _states(field: str, value: str, question: str) -> bool:
 def carry_over(
     previous: Mapping[str, str], current: Mapping[str, str], message: str, question: str
 ) -> tuple[dict[str, str], list[str]]:
-    """The turn's slots and the phrases to add to its question. Only for a follow-up: a
-    field the previous turn had, this turn's message did not set and its rewritten
-    `question` does not state is carried into the stored slots, and the ones in _CARRIED
-    also into the question."""
+    """The turn's slots and the phrases to add to its question. For a follow-up: a field the
+    previous turn had, this turn's message did not set and its rewritten `question` does not
+    state is carried into the stored slots, and the ones in _CARRIED also into the question.
+    For a message that calls the previous subject back by a common noun (`refers_back`): that
+    subject, into the question and as the stored subject."""
 
-    if not previous or not is_follow_up(message):
+    if not previous:
+        return dict(current), []
+    if not is_follow_up(message):
+        referent = _referent(previous, message, question)
+        if referent:
+            # Stored as this turn's subject too, so the next call-back ("phương pháp của bài
+            # báo") still finds the thing and not "kết quả thực nghiệm".
+            return clean_slots({**current, "chu_de": referent[0]}), referent
         return dict(current), []
     merged = dict(current)
     added: list[str] = []
@@ -140,6 +174,16 @@ def carry_over(
         if field in _CARRIED and not _states(field, value, question):
             added.append(_phrase(field, value))
     return {field: merged[field] for field in SLOT_FIELDS if field in merged}, added
+
+
+def _referent(previous: Mapping[str, str], message: str, question: str) -> list[str]:
+    """The previous turn's subject, for a message that calls it back by a common noun only
+    ("của bài báo"), when the rewritten `question` lost it."""
+
+    subject = previous.get("chu_de")
+    if not subject or not refers_back(message) or fold(subject) in fold(question):
+        return []
+    return [subject]
 
 
 def with_context(sub_query: SubQuery, added: Sequence[str]) -> SubQuery:
