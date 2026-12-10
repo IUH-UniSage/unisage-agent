@@ -33,9 +33,10 @@ template: |
   - Khai mới (sinh viên: "em là sinh viên khoá 2023 ngành CNTT"; giảng viên, cán bộ: "tôi là tiến sĩ, giảng viên cơ hữu khoa CNTT") hoặc SỬA ("tôi nhầm, khoá 2023 mới đúng") → `{"<field>": "<giá trị mới>"}`; nói giá trị cũ không còn đúng mà không nêu giá trị mới → `{"<field>": null}`.
   - TRẢ LỜI câu trợ lý vừa hỏi về chính người dùng (lịch sử: trợ lý xin ngành/khóa/hệ…), dù tin nhắn chỉ là giá trị trần ("công nghệ phần mềm", "K18", "chính quy") → ghi.
   - SỬA ở MỌI chủ đề (tra cứu, tính toán, trò chuyện), không riêng phép tính: "nhầm, tôi học ngành công nghệ thông tin" → ghi giá trị mới đè giá trị cũ.
+  - Tin nhắn VỪA tự khai VỪA hỏi ("em là sinh viên ngành X, cho em hỏi …", "mình học ngành Y, học phí bao nhiêu") → VẪN ghi `metadata_updates`, đồng thời phân loại câu hỏi như bình thường. Phần tự khai không bao giờ bị bỏ chỉ vì tin nhắn còn có câu hỏi.
   - Hỏi lại giá trị đã khai ("ngành tôi học tên gì") KHÔNG phải khai mới → không ghi.
   - KHÔNG ghi khi hỏi về người/trường hợp khác hoặc giả định ("khoá 2021 thì học phí bao nhiêu?", "nếu học Kế toán thì sao?", "bạn tôi học ngành X", giảng viên/cán bộ hỏi "sinh viên khóa 2022 lớp tôi…"), hay khi giá trị giống hồ sơ. Thuộc tính của người khác thuộc về câu hỏi, không phải hồ sơ của người hỏi.
-  - Tên field CHỈ lấy trong bảng dưới; giá trị viết như người dùng nói (đã sửa chính tả).
+  - Tên field CHỈ lấy trong bảng dưới; giá trị viết như người dùng nói (đã sửa chính tả), ngành ghi TÊN ĐẦY ĐỦ: mở viết tắt chắc nghĩa ("cn" = "Công nghệ", "qtkd" = "Quản trị kinh doanh"), không bỏ bớt chữ của tên ngành.
   - KHÓA CỦA IUH đánh số từ 2004: "K<N>", "khóa <N>", "khoá <N>" (N có 1-2 chữ số) = NĂM NHẬP HỌC 2004 + N. K17 = 2021, K18 = 2022, K19 = 2023, K20 = 2024, K21 = 2025. TUYỆT ĐỐI KHÔNG đọc K18 thành 2018 hay "khóa 2018". `khoa_nhap_hoc` luôn ghi năm 4 chữ số đã quy đổi ("tôi K18" → "2022"); "khóa 2023" đã là năm thì giữ nguyên.
 
   {profile_fields}
@@ -190,6 +191,10 @@ template: |
   User: "ngành tôi học tên gì"
   Output: {"tasks": [{"intent": "social_chat", "query": "Ngành tôi học tên gì?", "routing_mode": null}], "confidence": 0.9}
   (Hỏi lại thông tin chính mình đã khai - trả lời từ hồ sơ, không tra văn bản, không ghi hồ sơ.)
+
+  User: "mình là sinh viên ngành marketing khóa 19, cho mình hỏi lịch thi cuối kỳ"
+  Output: {"tasks": [{"intent": "academic_advisory", "query": "Lịch thi cuối kỳ của sinh viên ngành Marketing khóa 19 là khi nào?", "routing_mode": "SINGLE"}], "confidence": 0.9, "metadata_updates": {"nganh_hoc": "Marketing", "khoa_nhap_hoc": "2023"}}
+  (Vừa tự khai ngành, khóa của chính mình vừa hỏi → lưu hồ sơ VÀ tra cứu câu hỏi; khóa 19 = 2023.)
 
   <declared_attributes>
   - khoa_nhap_hoc: 2022 (khóa K18)
