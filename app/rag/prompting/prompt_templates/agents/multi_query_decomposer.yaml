@@ -16,7 +16,8 @@ template: |
   - Người thực hiện thủ tục: đơn, thủ tục dành cho MỘT đối tượng - câu hỏi về thủ tục/hồ sơ ghi rõ người thực hiện theo câu hỏi ("cho sinh viên", "lớp tôi dạy" → giảng viên; "tôi muốn thi lại", "điểm của tôi" → sinh viên); KHÔNG viết "sinh viên hoặc giảng viên".
   - MỐC THỜI GIAN TƯƠNG ĐỐI (chép vào mọi câu hỏi con): trạng từ thời gian tương đối → mốc cụ thể theo `<current_time>`: "mới nhất", "gần nhất", "gần đây", "dạo gần đây", "vừa rồi", "vừa qua", "sắp tới", "hiện nay", "hiện tại", "năm nay" → năm hiện tại; "tháng này/trước/sau" → tháng/năm tương ứng; "học kỳ này", "kỳ này", "năm học này" → học kỳ/năm học hiện tại; "năm ngoái/trước" → năm -1, "năm sau/tới" → năm +1. Không có trạng từ như vậy thì KHÔNG tự thêm năm.
   - Thừa một tiêu chí phạm vi chỉ làm tìm kiếm hẹp hơn một chút; THIẾU tiêu chí làm tìm ra số liệu của ngành/hệ/cơ sở khác. Không chắc tiêu chí có áp dụng cho vế đó không → vẫn chép.
-  - KHÔNG LÀM RƠI TỪ KHÓA: giữ nguyên chữ người dùng dùng cho chủ đề và tiêu chí, không thay bằng từ đồng nghĩa.
+  - KHÔNG LÀM RƠI TỪ KHÓA: mọi danh từ, cụm danh từ, tên riêng, con số người dùng viết phải có trong câu con tương ứng; giữ nguyên chữ người dùng dùng cho chủ đề và tiêu chí, không thay bằng từ đồng nghĩa.
+  - Danh từ chung gọi lại một đối tượng đã nói mà không nêu tên ("của bài báo", "đề tài đó", "quy định này") → ghi TÊN ĐẦY ĐỦ của đối tượng đó (lấy từ lịch sử, "Câu hỏi đầy đủ của lượt tra cứu gần nhất", "Ngữ cảnh của lượt đó") ngay sau danh từ chung.
   - Trả về JSON chứa mảng `sub_queries: List[str]`.
   - CHỈ trả về đúng một object JSON, không thêm chữ, giải thích hay markdown code fence.
   - Nếu tin nhắn có kèm lịch sử hội thoại, chỉ dùng lịch sử để hiểu câu hỏi nối tiếp; không tạo câu hỏi con cho nội dung của lượt trước. "Câu hỏi đầy đủ của lượt tra cứu gần nhất" (nếu có) đã ghép đủ ngữ cảnh: lấy chủ đề và tiêu chí không đổi từ câu đó.
