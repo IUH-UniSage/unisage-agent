@@ -23,6 +23,7 @@ DEFAULT_PROVIDER = "gemini"
 ADAPTERS = {
     "gemini": "evals.judge.providers.gemini:GeminiAdapter",
     "openai_compat": "evals.judge.providers.openai_compat:OpenAICompatAdapter",
+    "openai_embed": "evals.judge.providers.openai_embed:OpenAIEmbeddingAdapter",
 }
 
 __all__ = [
